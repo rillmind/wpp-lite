@@ -16,18 +16,26 @@ interface Props {
   header?: ReactNode
 }
 
+/** Escala da interface (o `zoom` da raiz, ver `index.css`). */
+function uiZoom(): number {
+  return parseFloat(getComputedStyle(document.documentElement).zoom) || 1
+}
+
 /** Menu flutuante do botão direito, preso dentro da tela. */
 export function Menu({ x, y, items, onClose, header }: Props) {
   const ref = useRef<HTMLUListElement>(null)
-  const [pos, setPos] = useState({ left: x, top: y })
+  // `x`/`y` (do mouse), o tamanho medido e a janela estão em pixels da tela; o `left`/`top`
+  // do menu é multiplicado pela escala da interface, por isso a divisão.
+  const [pos, setPos] = useState(() => ({ left: x / uiZoom(), top: y / uiZoom() }))
 
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
+    const zoom = uiZoom()
     const { width, height } = el.getBoundingClientRect()
     setPos({
-      left: Math.max(4, Math.min(x, window.innerWidth - width - 4)),
-      top: Math.max(4, Math.min(y, window.innerHeight - height - 4)),
+      left: Math.max(4, Math.min(x, window.innerWidth - width - 4)) / zoom,
+      top: Math.max(4, Math.min(y, window.innerHeight - height - 4)) / zoom,
     })
   }, [x, y])
 

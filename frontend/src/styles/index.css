@@ -13,6 +13,20 @@ body,
   margin: 0;
 }
 
+/* Escala da interface: com mouse, 1,5× (o que era o zoom de 150% do navegador passa a ser o
+   normal). Toque (celular, tablet) fica em 1×. O `Menu` lê o `zoom` para se posicionar. */
+:root {
+  --zoom: 1;
+}
+@media (pointer: fine) {
+  :root {
+    --zoom: 1.5;
+  }
+}
+html {
+  zoom: var(--zoom);
+}
+
 body {
   background: var(--bg-conversation);
   color: var(--fg);
@@ -752,8 +766,8 @@ code {
   color: var(--err) !important;
 }
 
-/* Mobile: uma tela por vez */
-@media (max-width: 720px) {
+/* Mobile: uma tela por vez. Com a escala de 1,5×, 720px de interface são 1080px de janela. */
+@media (max-width: 720px), (pointer: fine) and (max-width: 1080px) {
   /* Celular: lista na tela toda e as seções numa barra embaixo. `minmax(0, …)`
      impede que uma prévia longa (sem quebra de linha) estique a tela. */
   .app {
@@ -1392,7 +1406,8 @@ code {
   flex-direction: column;
   gap: 0.75rem;
   width: min(100%, 420px);
-  max-height: min(90vh, 640px);
+  /* O `vh` não passa pela escala da interface em todo navegador; dividir garante que caiba. */
+  max-height: min(calc(90vh / var(--zoom)), 640px);
   padding: 1.25rem;
   border: 1px solid var(--border);
   border-radius: 12px;
