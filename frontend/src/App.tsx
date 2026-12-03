@@ -36,6 +36,7 @@ import { Rail } from './components/Rail'
 import { SearchResults, type SearchResult } from './components/SearchResults'
 import type { Recorded } from './api/voice'
 import { notifyState, showNotification, toggleNotify, type NotifyState } from './api/notify'
+import { copyImage, isCancel, saveMedia, shareMedia } from './api/mediaActions'
 
 // Marcada: abrir a conversa não envia recibo de leitura. Desmarcada (padrão): envia.
 const NO_READ_KEY = 'wpp.noRead'
@@ -693,6 +694,15 @@ function Client({ onUnauthorized }: { onUnauthorized: () => void }) {
     }
   }
 
+  async function mediaAction(run: () => Promise<void>, done?: string) {
+    try {
+      await run()
+      if (done) setNotice(done)
+    } catch (e) {
+      if (!isCancel(e)) setNotice(e instanceof Error ? e.message : fail(e))
+    }
+  }
+
   function messagePick(m: Message, pick: MessagePick) {
     switch (pick) {
       case 'reply':
@@ -707,6 +717,12 @@ function Client({ onUnauthorized }: { onUnauthorized: () => void }) {
         const code = securityCode(m.body)
         return code ? void copy(code, 'Código') : undefined
       }
+      case 'download':
+        return void mediaAction(() => saveMedia(m))
+      case 'share':
+        return void mediaAction(() => shareMedia(m))
+      case 'copy_media':
+        return void mediaAction(() => copyImage(m), 'Imagem copiada')
       case 'forward':
         return setForwarding(m)
       case 'pin1':

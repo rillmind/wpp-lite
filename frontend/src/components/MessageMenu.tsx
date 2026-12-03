@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { canCopyImage, canShareMedia } from '../api/mediaActions'
 import type { Message } from '../api/types'
 import { isReadOnly, securityCode } from './format'
 import { Menu, type MenuItem } from './Menu'
@@ -8,6 +9,9 @@ export type MessagePick =
   | 'edit'
   | 'copy'
   | 'copy_code'
+  | 'download'
+  | 'share'
+  | 'copy_media'
   | 'forward'
   | 'pin1'
   | 'pin7'
@@ -58,7 +62,14 @@ export function MessageMenu({ message: m, chatJid, x, y, onPick, onReact, onClos
   if (!readOnly && m.from_me && m.kind === 'text' && now - m.ts <= EDIT_WINDOW_SECS) {
     items.push(item('Editar', 'edit'))
   }
-  if (m.body) items.push(item('Copiar', 'copy'))
+  if (m.media) {
+    items.push(item('Baixar', 'download'))
+    if (canShareMedia()) items.push(item('Enviar para…', 'share'))
+    if (canCopyImage() && (m.kind === 'image' || m.kind === 'sticker')) items.push(item('Copiar imagem', 'copy_media'))
+  }
+  // Documento sem legenda: o corpo é só o nome do arquivo.
+  const caption = m.media ? (m.body && m.body !== m.media.file_name ? m.body : null) : m.body
+  if (caption) items.push(item(m.media ? 'Copiar legenda' : 'Copiar', 'copy'))
   if (securityCode(m.body)) items.push(item('Copiar código', 'copy_code'))
   if ((m.kind === 'text' && m.body) || m.media) items.push(item('Encaminhar', 'forward'))
   if (!readOnly) {

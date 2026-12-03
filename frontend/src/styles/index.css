@@ -998,6 +998,137 @@ code {
   max-height: 100%;
   object-fit: contain;
 }
+.lightbox__wait {
+  color: var(--pal-text);
+}
+.lightbox__count {
+  position: absolute;
+  top: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--pal-text);
+  font-size: 0.9rem;
+}
+.lightbox__nav {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--pal-text);
+  background: var(--pal-surface0);
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+.lightbox__nav:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.lightbox__nav--prev {
+  left: 1rem;
+}
+.lightbox__nav--next {
+  right: 1rem;
+}
+.lightbox__nav--next svg {
+  transform: scaleX(-1);
+}
+
+/* Áudio com o controle de volume dele embaixo. */
+.media__audio {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.media__volume {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0 0.5rem;
+  color: var(--fg-muted);
+}
+.media__volume input {
+  flex: 1;
+  accent-color: var(--accent);
+}
+
+/* Fotos agrupadas: grade de até 4, com "+N" na última. */
+.bubble--album {
+  padding: 0.25rem 0.25rem 0.35rem;
+}
+.bubble--album .bubble__meta {
+  padding-right: 0.4rem;
+}
+.media-group {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  width: 280px;
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: 8px;
+}
+.media-group__tile {
+  position: relative;
+  aspect-ratio: 1;
+  background: var(--pal-surface0);
+}
+/* Três: a primeira ocupa a linha de cima inteira. */
+.media-group--3 .media-group__tile:first-child {
+  grid-column: span 2;
+  aspect-ratio: 2;
+}
+.media-group__open {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+.media-group__open img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.media-group__more {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--pal-text);
+  font-size: 1.6rem;
+  font-weight: 600;
+  background: rgb(var(--shade) / 0.55);
+}
+.media-group__download {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.9rem;
+  border: 0;
+  border-radius: 999px;
+  color: var(--pal-text);
+  background: rgb(var(--shade) / 0.8);
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.media-group__tile .reactions {
+  position: absolute;
+  bottom: 4px;
+  left: 4px;
+  margin: 0;
+}
 
 /* Menu do botão direito */
 .menu {

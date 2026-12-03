@@ -8,6 +8,8 @@ import { fetchImage } from './client'
 // Tailscale). Nada vai para o servidor. Fotos de perfil não entram: mudam e precisam vir
 // atualizadas. Na aba, cada mídia vira uma URL de blob.
 const urls = new Map<string, Promise<string | null>>()
+/** O arquivo de cada mídia pedida nesta aba (para baixar, enviar ou copiar). */
+const blobs = new Map<string, Promise<Blob | null>>()
 /** Já baixadas nesta aba: a URL de blob está pronta. */
 const loaded = new Set<string>()
 
@@ -108,10 +110,22 @@ export async function isStored(path: string): Promise<boolean> {
   }
 }
 
+/** O arquivo da mídia: do navegador, se já foi baixada, ou do servidor. */
+export function loadBlob(path: string): Promise<Blob | null> {
+  let p = blobs.get(path)
+  if (!p) {
+    p = fetchStored(path)
+    // Falha não fica guardada: tenta de novo depois.
+    p.catch(() => blobs.delete(path))
+    blobs.set(path, p)
+  }
+  return p
+}
+
 export function loadImage(path: string): Promise<string | null> {
   let p = urls.get(path)
   if (!p) {
-    p = fetchStored(path).then((blob) => {
+    p = loadBlob(path).then((blob) => {
       if (!blob) return null
       loaded.add(path)
       return URL.createObjectURL(blob)
