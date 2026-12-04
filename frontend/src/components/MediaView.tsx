@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { api } from '../api/client'
 import { isLoaded, isStored, loadImage, useImage } from '../api/images'
 import type { Message } from '../api/types'
@@ -141,7 +141,7 @@ function Download({ path, kind, label, sound, clicked, onRetry }: DownloadProps)
         <button type="button" className="media__open" onClick={() => setZoom(true)} aria-label="Ampliar imagem">
           <img src={file.url} alt={label} />
         </button>
-        {zoom && <Lightbox url={file.url} onClose={() => setZoom(false)} />}
+        {zoom && <Gallery items={[{ path, label }]} start={0} onClose={() => setZoom(false)} />}
       </>
     )
   }
@@ -212,20 +212,161 @@ function StickerSound({ path }: { path: string }) {
   )
 }
 
-function Lightbox({ url, onClose }: { url: string; onClose: () => void }) {
+interface GalleryItem {
+  path: string
+  label: string
+}
+
+/** Imagem ampliada; com várias (fotos agrupadas), setas e ←/→ passam de uma para outra. */
+function Gallery({ items, start, onClose }: { items: GalleryItem[]; start: number; onClose: () => void }) {
+  const [index, setIndex] = useState(start)
+  const item = items[index]
+  const file = useImage(item.path, true)
+  const many = items.length > 1
   // Em captura e sem propagar: com a imagem ampliada, Esc só fecha a imagem (não a conversa).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
+      if (e.key === 'Escape') onClose()
+      else if (e.key === 'ArrowLeft') setIndex((i) => Math.max(i - 1, 0))
+      else if (e.key === 'ArrowRight') setIndex((i) => Math.min(i + 1, items.length - 1))
+      else return
       e.stopPropagation()
-      onClose()
+      e.preventDefault()
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [onClose])
+  }, [onClose, items.length])
   return (
     <div className="lightbox" role="dialog" aria-label="Imagem ampliada" onClick={onClose}>
-      <img src={url} alt="Imagem ampliada" />
+      {file.status === 'ready' ? (
+        <img src={file.url} alt={item.label} onClick={(e) => many && e.stopPropagation()} />
+      ) : (
+        <span className="lightbox__wait">{file.status === 'loading' ? 'Baixando…' : 'Imagem indisponível'}</span>
+      )}
+      {many && (
+        <>
+          <span className="lightbox__count">
+            {index + 1} / {items.length}
+          </span>
+          <button
+            type="button"
+            className="lightbox__nav lightbox__nav--prev"
+            aria-label="Anterior"
+            disabled={index === 0}
+            onClick={(e) => {
+              e.stopPropagation()
+              setIndex((i) => i - 1)
+            }}
+          >
+            <Icon name="back" size={22} />
+          </button>
+          <button
+            type="button"
+            className="lightbox__nav lightbox__nav--next"
+            aria-label="Próxima"
+            disabled={index === items.length - 1}
+            onClick={(e) => {
+              e.stopPropagation()
+              setIndex((i) => i + 1)
+            }}
+          >
+            <Icon name="back" size={22} />
+          </button>
+        </>
+      )}
     </div>
+  )
+}
+
+/** Quantas fotos aparecem na grade; as outras viram "+N" e ficam na galeria. */
+const GROUP_TILES = 4
+
+interface MediaGroupProps {
+  chatJid: string
+  /** Fotos seguidas da mesma pessoa, da mais antiga para a mais nova. */
+  messages: Message[]
+  /** Botão direito numa foto: o menu é o daquela mensagem. */
+  onMenu: (m: Message, x: number, y: number) => void
+  /** O que vai por cima de cada foto (as reações dela). */
+  overlay: (m: Message) => ReactNode
+}
+
+/** Fotos mandadas em sequência, numa grade, como no WhatsApp. Um clique baixa todas. */
+export function MediaGroup({ chatJid, messages, onMenu, overlay }: MediaGroupProps) {
+  const paths = messages.map((m) => api.mediaPath(chatJid, m.id))
+  const key = paths.join('|')
+  const [stored, setStored] = useState<ReadonlySet<string>>(() => new Set(paths.filter(isLoaded)))
+  const [requested, setRequested] = useState(false)
+  const [view, setView] = useState<number | null>(null)
+  useEffect(() => {
+    let alive = true
+    const all = key.split('|')
+    void Promise.all(all.map(isStored)).then((hits) => {
+      if (alive) setStored(new Set(all.filter((_, i) => hits[i])))
+    })
+    return () => {
+      alive = false
+    }
+  }, [key])
+
+  const missing = messages.filter((_, i) => !stored.has(paths[i]))
+  const pending = !requested && missing.length > 0
+  const size = missing.reduce((sum, m) => sum + (m.media?.size ?? 0), 0)
+  const downloadAll = () => {
+    setRequested(true)
+    for (const p of paths) void loadImage(p)
+  }
+  const shown = messages.slice(0, GROUP_TILES)
+  const extra = messages.length - shown.length
+
+  return (
+    <div className={`media-group media-group--${Math.min(messages.length, GROUP_TILES)}`}>
+      {shown.map((m, i) => (
+        <div
+          key={m.id}
+          id={`msg-${m.id}`}
+          className="media-group__tile"
+          onContextMenu={(e) => {
+            e.preventDefault()
+            e.stopPropagation()
+            onMenu(m, e.clientX, e.clientY)
+          }}
+        >
+          <GroupTile
+            path={paths[i]}
+            enabled={requested || stored.has(paths[i])}
+            more={i === shown.length - 1 && extra > 0 ? extra : 0}
+            onOpen={() => (pending ? downloadAll() : setView(i))}
+          />
+          {overlay(m)}
+        </div>
+      ))}
+      {pending && (
+        <button type="button" className="media-group__download" onClick={downloadAll}>
+          <Icon name="download" size={18} />
+          {missing.length === 1 ? '1 foto' : `${missing.length} fotos`}
+          {size > 0 && ` · ${formatBytes(size)}`}
+        </button>
+      )}
+      {view !== null && (
+        <Gallery
+          items={paths.map((path) => ({ path, label: LABEL.image }))}
+          start={view}
+          onClose={() => setView(null)}
+        />
+      )}
+    </div>
+  )
+}
+
+function GroupTile({ path, enabled, more, onOpen }: { path: string; enabled: boolean; more: number; onOpen: () => void }) {
+  const file = useImage(path, enabled)
+  return (
+    <button type="button" className="media-group__open" onClick={onOpen} aria-label="Ampliar imagem">
+      {file.status === 'ready' && <img src={file.url} alt={LABEL.image} />}
+      {file.status === 'loading' && <span className="media__placeholder">Baixando…</span>}
+      {(file.status === 'none' || file.status === 'error') && <span className="media__placeholder">Indisponível</span>}
+      {more > 0 && <span className="media-group__more">+{more}</span>}
+    </button>
   )
 }

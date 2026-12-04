@@ -3,7 +3,7 @@ import type { Chat, Live, Message, Reaction } from '../api/types'
 import type { Recorded } from '../api/voice'
 import { Avatar } from './Avatar'
 import { Composer, type FileMeta } from './Composer'
-import { MediaView } from './MediaView'
+import { MediaGroup, MediaView } from './MediaView'
 import { MessageMenu, type MessagePick } from './MessageMenu'
 import { RichText } from './RichText'
 import {
@@ -79,6 +79,37 @@ function startsRun(messages: Message[], i: number, firstUnreadId: string | null)
   const prev = messages[i - 1]
   const m = messages[i]
   return !prev || prev.from_me || prev.sender_jid !== m.sender_jid || m.id === firstUnreadId
+}
+
+/** Fotos que podem entrar num grupo: sem legenda e sem ser resposta. */
+function albumable(m: Message): boolean {
+  return m.kind === 'image' && !!m.media && !m.body && !m.quoted_id
+}
+
+/** Tempo máximo entre uma foto e a seguinte para ficarem no mesmo grupo. */
+const ALBUM_GAP_SECS = 120
+
+/**
+ * As mensagens em ordem, com as fotos mandadas em sequência pela mesma pessoa juntas (como no
+ * WhatsApp). `i` é o índice da primeira em `messages`. O aviso de não lidas quebra o grupo.
+ */
+function groupAlbums(messages: Message[], firstUnreadId: string | null): { msgs: Message[]; i: number }[] {
+  const out: { msgs: Message[]; i: number }[] = []
+  messages.forEach((m, i) => {
+    const last = out[out.length - 1]
+    const prev = last?.msgs[last.msgs.length - 1]
+    const joins =
+      prev &&
+      albumable(prev) &&
+      albumable(m) &&
+      prev.from_me === m.from_me &&
+      prev.sender_jid === m.sender_jid &&
+      m.ts - prev.ts <= ALBUM_GAP_SECS &&
+      m.id !== firstUnreadId
+    if (joins) last.msgs.push(m)
+    else out.push({ msgs: [m], i })
+  })
+  return out
 }
 
 /** Os emojis de reação agrupados, com quantas pessoas e quem (no título). */
@@ -273,9 +304,13 @@ export function Conversation({
             {conv.error}
           </p>
         )}
-        {conv.messages.map((m, i) => (
-          <Fragment key={m.id}>
-            {m.id === conv.firstUnreadId && (
+        {groupAlbums(conv.messages, conv.firstUnreadId).map(({ msgs, i }) => {
+          // Fotos agrupadas: um balão só; hora, status e menu do balão são os da última.
+          const m = msgs[msgs.length - 1]
+          const album = msgs.length > 1 ? msgs : null
+          return (
+          <Fragment key={msgs[0].id}>
+            {msgs[0].id === conv.firstUnreadId && (
               <div className="unread-sep" role="separator">
                 <span>mensagens não lidas</span>
               </div>
@@ -303,11 +338,12 @@ export function Conversation({
                 </span>
               )}
               <div
-                id={`msg-${m.id}`}
+                id={album ? undefined : `msg-${m.id}`}
                 className={[
                   'bubble',
                   m.from_me ? 'bubble--out' : 'bubble--in',
                   m.media && m.kind === 'sticker' ? 'bubble--sticker' : '',
+                  album ? 'bubble--album' : '',
                 ].join(' ')}
                 onContextMenu={(e) => {
                   e.preventDefault()
@@ -342,7 +378,18 @@ export function Conversation({
                     )}
                   </button>
                 )}
-                {m.media ? (
+                {album ? (
+                  <MediaGroup
+                    chatJid={conv.jid}
+                    messages={album}
+                    onMenu={(pick, x, y) => setMenu({ m: pick, x, y })}
+                    overlay={(pick) =>
+                      pick.reactions && pick.reactions.length > 0 ? (
+                        <Reactions reactions={pick.reactions} onToggle={readOnly ? undefined : (e) => onReact(pick, e)} />
+                      ) : null
+                    }
+                  />
+                ) : m.media ? (
                   <>
                     <MediaView chatJid={conv.jid} message={m} />
                     {/* Documento já mostra o nome no botão; o corpo só se for legenda. */}
@@ -368,11 +415,13 @@ export function Conversation({
                     )}
                   </span>
                 )}
-                {m.reactions && m.reactions.length > 0 && (
+                {!album && m.reactions && m.reactions.length > 0 && (
                   <Reactions reactions={m.reactions} onToggle={readOnly ? undefined : (e) => onReact(m, e)} />
                 )}
                 <span className="bubble__meta">
-                  {m.starred && <Icon name="star" size={13} label="Favoritada" />}
+                  {(album ? album.some((x) => x.starred) : m.starred) && (
+                    <Icon name="star" size={13} label="Favoritada" />
+                  )}
                   {m.edited && <span className="bubble__edited">editada</span>}
                   {formatTime(m.ts)}
                   {m.from_me && m.status && (
@@ -384,7 +433,8 @@ export function Conversation({
               </div>
             </div>
           </Fragment>
-        ))}
+          )
+        })}
         {/* Dentro da rolagem: flutua no fim e as mensagens passam por trás. */}
         {!readOnly && (
           <Composer
