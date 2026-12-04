@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { uiZoom } from '../api/scale'
 
 export interface MenuItem {
   label: string
@@ -14,11 +15,6 @@ interface Props {
   onClose: () => void
   /** Conteúdo antes dos itens (ex.: a barra de reações). */
   header?: ReactNode
-}
-
-/** Escala da interface (o `zoom` da raiz, ver `index.css`). */
-function uiZoom(): number {
-  return parseFloat(getComputedStyle(document.documentElement).zoom) || 1
 }
 
 /** Menu flutuante do botão direito, preso dentro da tela. */

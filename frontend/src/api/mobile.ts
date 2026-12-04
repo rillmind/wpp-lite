@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { uiZoom } from './scale'
 
 /**
  * Teclado do celular: a tela do app passa a ter a altura da área visível (`--app-height`),
@@ -11,7 +12,8 @@ export function fitKeyboard() {
   if (!vv) return
   const root = document.documentElement
   const fit = () => {
-    root.style.setProperty('--app-height', `${vv.height}px`)
+    // `vv.height` é em pixels da tela; com a escala da interface, o CSS é multiplicado.
+    root.style.setProperty('--app-height', `${vv.height / uiZoom()}px`)
     if (window.scrollY !== 0) window.scrollTo(0, 0)
   }
   vv.addEventListener('resize', fit)
