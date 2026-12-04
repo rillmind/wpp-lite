@@ -118,7 +118,7 @@ function Download({ path, kind, label, sound, clicked, onRetry }: DownloadProps)
   if (file.status === 'ready') {
     // Vídeo e áudio já tocam: o clique em "baixar" foi o pedido para ver/ouvir.
     if (kind === 'video') return <video src={file.url} controls autoPlay={clicked} playsInline />
-    if (kind === 'audio') return <audio src={file.url} controls autoPlay={clicked} />
+    if (kind === 'audio') return <AudioPlayer url={file.url} autoPlay={clicked} />
     if (kind === 'doc')
       return (
         <a ref={save} className="media__download media__saved" href={file.url} download={label}>
@@ -209,6 +209,44 @@ function StickerSound({ path }: { path: string }) {
         <Icon name="sound" size={16} />
       </button>
     </>
+  )
+}
+
+/** Áudio com volume próprio, ao lado do player do navegador (que nem sempre mostra o dele). */
+function AudioPlayer({ url, autoPlay }: { url: string; autoPlay: boolean }) {
+  const audio = useRef<HTMLAudioElement>(null)
+  const [volume, setVolume] = useState(1)
+  return (
+    <div className="media__audio">
+      <audio
+        ref={audio}
+        src={url}
+        controls
+        autoPlay={autoPlay}
+        // Também segue o mudo e o volume do próprio player.
+        onVolumeChange={(e) => setVolume(e.currentTarget.muted ? 0 : e.currentTarget.volume)}
+      />
+      <label className="media__volume" title={`Volume: ${Math.round(volume * 100)}%`}>
+        <Icon name={volume === 0 ? 'soundOff' : 'sound'} size={15} />
+        <input
+          type="range"
+          min={0}
+          max={1}
+          step={0.05}
+          value={volume}
+          aria-label="Volume deste áudio"
+          onChange={(e) => {
+            const v = Number(e.target.value)
+            const el = audio.current
+            if (el) {
+              el.volume = v
+              el.muted = v === 0
+            }
+            setVolume(v)
+          }}
+        />
+      </label>
+    </div>
   )
 }
 

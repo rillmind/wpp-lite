@@ -1037,6 +1037,24 @@ code {
   transform: scaleX(-1);
 }
 
+/* Áudio com o controle de volume dele embaixo. */
+.media__audio {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.media__volume {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0 0.5rem;
+  color: var(--fg-muted);
+}
+.media__volume input {
+  flex: 1;
+  accent-color: var(--accent);
+}
+
 /* Fotos agrupadas: grade de até 4, com "+N" na última. */
 .bubble--album {
   padding: 0.25rem 0.25rem 0.35rem;
