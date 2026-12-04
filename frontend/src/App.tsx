@@ -11,6 +11,8 @@ import { ChatList } from './components/ChatList'
 import { ChatMenu, type MenuAction } from './components/ChatMenu'
 import type { FileMeta } from './components/Composer'
 import { Confirm, type ConfirmRequest } from './components/Dialog'
+import { ShortcutsDialog } from './components/ShortcutsDialog'
+import { useVimKeys } from './api/keys'
 import { ForwardDialog } from './components/ForwardDialog'
 import { NewChatDialog } from './components/NewChatDialog'
 import type { MessagePick } from './components/MessageMenu'
@@ -520,6 +522,42 @@ function Client({ onUnauthorized }: { onUnauthorized: () => void }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  // Atalhos de uma tecla, no estilo vim (ver api/keys.ts); `?` mostra a lista.
+  const [helpOpen, setHelpOpen] = useState(false)
+  const focusComposer = () => document.querySelector<HTMLTextAreaElement>('.composer__input')?.focus()
+  useVimKeys({
+    insert: focusComposer,
+    search: () => {
+      const search = document.querySelector<HTMLInputElement>('.search__input')
+      search?.focus()
+      search?.select()
+    },
+    scroll: (move) => {
+      const el = document.querySelector<HTMLElement>('.messages')
+      if (!el) return
+      const half = el.clientHeight / 2
+      if (move === 'top') el.scrollTo({ top: 0, behavior: 'smooth' })
+      else if (move === 'bottom') el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+      else {
+        const by = { down: 80, up: -80, halfDown: half, halfUp: -half }[move]
+        el.scrollBy({ top: by, behavior: move.startsWith('half') ? 'smooth' : 'auto' })
+      }
+    },
+    step: (step) => selectStep.current(step),
+    back: () => {
+      if (selected) closeChat()
+    },
+    reply: () => {
+      if (!conv || !selected || isReadOnly(selected)) return
+      const last = conv.messages.findLast((m) => m.kind !== 'revoked')
+      if (!last) return
+      setEditing(null)
+      setReplyTo(last)
+      setTimeout(focusComposer, 0)
+    },
+    help: () => setHelpOpen(true),
+  })
+
   const closeMenu = useCallback(() => setMenu(null), [])
 
   // Aviso curto quando uma ação do menu falha (ex.: WhatsApp desconectado).
@@ -999,6 +1037,7 @@ function Client({ onUnauthorized }: { onUnauthorized: () => void }) {
           <ForwardDialog chats={chats} onSend={forwardTo} onClose={() => setForwarding(null)} />
         )}
         {confirm && <Confirm req={confirm} onClose={() => setConfirm(null)} />}
+        {helpOpen && <ShortcutsDialog onClose={() => setHelpOpen(false)} />}
         {notice && (
           <p className="notice" role="alert">
             {notice}

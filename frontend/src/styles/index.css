@@ -1460,6 +1460,41 @@ code {
   color: var(--fg-muted);
   font-size: 0.85rem;
 }
+/* Lista de atalhos (tecla ?) */
+.shortcuts__list {
+  min-height: 0;
+  overflow-y: auto;
+}
+.shortcuts {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+.shortcuts td {
+  padding: 0.2rem 0;
+  vertical-align: top;
+}
+.shortcuts__keys {
+  padding-right: 0.75rem !important;
+  white-space: nowrap;
+}
+.shortcuts kbd {
+  display: inline-block;
+  min-width: 1.4rem;
+  margin-right: 0.3rem;
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font-family: ui-monospace, monospace;
+  font-size: 0.8rem;
+  text-align: center;
+  background: var(--pal-surface0);
+}
+.shortcuts__note {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: 0.8rem;
+}
 .dialog__actions {
   display: flex;
   align-items: center;
