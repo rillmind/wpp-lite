@@ -202,7 +202,9 @@ code {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  min-height: 56px;
+  /* Altura fixa: o cabeçalho da lista e o da conversa (nome + telefone) ficam alinhados. */
+  height: 56px;
+  flex: none;
   padding: 0.5rem 1rem;
   background: var(--bg-bar);
   border-bottom: 1px solid var(--border);
@@ -217,6 +219,7 @@ code {
 .topbar__name,
 .topbar__sub {
   margin: 0;
+  line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
 }
