@@ -50,7 +50,7 @@ export function SearchResults({ query, result, loading, chats, onOpenChat, onOpe
             {result.chats.map((c) => (
               <li key={c.jid}>
                 <button type="button" className="chat-item" onClick={() => onOpenChat(c)}>
-                  <Avatar jid={c.jid} name={chatName(c)} />
+                  <Avatar jid={c.jid} name={chatName(c)} zoom="inside" />
                   <span className="chat-item__body">
                     <span className="chat-item__top">
                       <span className="chat-item__name">
@@ -79,7 +79,7 @@ export function SearchResults({ query, result, loading, chats, onOpenChat, onOpe
               return (
                 <li key={`${m.chat_jid}/${m.id}`}>
                   <button type="button" className="chat-item" onClick={() => onOpenMessage(m)}>
-                    <Avatar jid={m.chat_jid} name={name} />
+                    <Avatar jid={m.chat_jid} name={name} zoom="inside" />
                     <span className="chat-item__body">
                       <span className="chat-item__top">
                         <span className="chat-item__name">{name}</span>

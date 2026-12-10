@@ -14,6 +14,7 @@ import {
   isReadOnly,
   liveText,
   messageText,
+  noticeText,
   SENDER_COLORS,
   senderName,
 } from './format'
@@ -60,10 +61,12 @@ interface Props {
   onOpenPerson: (jid: string) => void
   /** Abre a conversa com um telefone escrito na mensagem (só dígitos, com DDI). */
   onOpenPhone: (digits: string) => void
+  /** Ao abrir, já deixa o cursor na caixa de mensagem. */
+  autoFocus: boolean
 }
 
 /** Dentro disso o duplo clique é do próprio controle (mídia, citação, links). */
-const INTERACTIVE = 'button, a, audio, video, input, textarea'
+const INTERACTIVE = 'button, [role="button"], a, audio, video, input, textarea'
 
 /** Rola até a mensagem e pisca para achar. */
 function jumpTo(id: string, behavior: ScrollBehavior = 'smooth') {
@@ -78,7 +81,7 @@ function jumpTo(id: string, behavior: ScrollBehavior = 'smooth') {
 function startsRun(messages: Message[], i: number, firstUnreadId: string | null): boolean {
   const prev = messages[i - 1]
   const m = messages[i]
-  return !prev || prev.from_me || prev.sender_jid !== m.sender_jid || m.id === firstUnreadId
+  return !prev || prev.kind === 'notice' || prev.from_me || prev.sender_jid !== m.sender_jid || m.id === firstUnreadId
 }
 
 /** Fotos que podem entrar num grupo: sem legenda e sem ser resposta. */
@@ -165,6 +168,7 @@ export function Conversation({
   onReact,
   onOpenPerson,
   onOpenPhone,
+  autoFocus,
 }: Props) {
   const [menu, setMenu] = useState<{ m: Message; x: number; y: number } | null>(null)
 
@@ -179,7 +183,7 @@ export function Conversation({
   const missing: string[] = []
   for (let i = conv.messages.length - 1; i >= 0; i--) {
     const s = conv.messages[i].sender_jid
-    if (!conv.messages[i].from_me && s && !(s in assigned) && !missing.includes(s)) missing.push(s)
+    if (conv.messages[i].kind !== 'notice' && !conv.messages[i].from_me && s && !(s in assigned) && !missing.includes(s)) missing.push(s)
   }
   if (colors.jid !== conv.jid || missing.length > 0) {
     const next = { ...assigned }
@@ -250,7 +254,7 @@ export function Conversation({
         <button type="button" className="btn btn--ghost topbar__back" onClick={onBack} aria-label="Voltar">
           <Icon name="back" />
         </button>
-        {chat && <Avatar jid={chat.jid} name={chatName(chat)} size="sm" />}
+        {chat && <Avatar jid={chat.jid} name={chatName(chat)} size="sm" zoom="button" />}
         <div className="topbar__title">
           <h2 className="topbar__name">{chat ? chatName(chat) : 'Conversa'}</h2>
           {liveText(live) ? (
@@ -308,6 +312,13 @@ export function Conversation({
           // Fotos agrupadas: um balão só; hora, status e menu do balão são os da última.
           const m = msgs[msgs.length - 1]
           const album = msgs.length > 1 ? msgs : null
+          if (m.kind === 'notice') {
+            return (
+              <p key={m.id} id={`msg-${m.id}`} className="chat-notice" title={formatTime(m.ts)}>
+                {noticeText(m)}
+              </p>
+            )
+          }
           return (
           <Fragment key={msgs[0].id}>
             {msgs[0].id === conv.firstUnreadId && (
@@ -333,7 +344,7 @@ export function Conversation({
               {isGroup && !m.from_me && (
                 <span className="msg-row__avatar">
                   {m.sender_jid && startsRun(conv.messages, i, conv.firstUnreadId) && (
-                    <Avatar jid={m.sender_jid} name={senderName(m)} size="xs" />
+                    <Avatar jid={m.sender_jid} name={senderName(m)} size="xs" zoom="button" />
                   )}
                 </span>
               )}
@@ -440,6 +451,7 @@ export function Conversation({
           <Composer
             key={conv.jid}
             jid={conv.jid}
+            autoFocus={autoFocus}
             disabled={!connected}
             onSend={onSend}
             onSendFile={onSendFile}

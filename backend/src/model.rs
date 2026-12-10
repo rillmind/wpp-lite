@@ -22,6 +22,9 @@ pub enum MessageKind {
   /// Tipo que o app ainda não reconhece (novo no WhatsApp, por exemplo): aparece com
   /// aviso, para não sumir da conversa sem ninguém saber.
   Unknown,
+  /// Aviso da conversa ("Fulano mudou a foto do grupo"): o corpo é um [`ChatNotice`] em JSON,
+  /// `sender_jid` é quem fez e `mentions`, quem sofreu a ação.
+  Notice,
 }
 
 impl MessageKind {
@@ -37,6 +40,7 @@ impl MessageKind {
       Self::Revoked => "revoked",
       Self::Other => "other",
       Self::Unknown => "unknown",
+      Self::Notice => "notice",
     }
   }
 
@@ -51,9 +55,54 @@ impl MessageKind {
       "view_once" => Self::ViewOnce,
       "revoked" => Self::Revoked,
       "unknown" => Self::Unknown,
+      "notice" => Self::Notice,
       _ => Self::Other,
     }
   }
+}
+
+/// O que aconteceu na conversa. O texto é montado no front, com os nomes atuais das pessoas.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ChatNotice {
+  Picture,
+  PictureRemoved,
+  Subject {
+    name: String,
+  },
+  Description,
+  DescriptionRemoved,
+  Created,
+  /// Adicionadas por alguém.
+  Added,
+  /// Entrou por conta própria (link de convite, comunidade).
+  Joined,
+  Removed,
+  Left,
+  Promoted,
+  Demoted,
+  /// Só administradores editam os dados do grupo.
+  Locked {
+    on: bool,
+  },
+  /// Só administradores mandam mensagens.
+  AdminsOnly {
+    on: bool,
+  },
+  /// Entrada de pessoas depende da aprovação de um administrador.
+  Approval {
+    on: bool,
+  },
+  /// Quem pode adicionar pessoas: todos (`true`) ou só administradores.
+  MembersAdd {
+    on: bool,
+  },
+  InviteReset,
+  /// Mensagens temporárias; 0 = desligadas.
+  Ephemeral {
+    seconds: u32,
+  },
+  MessagePinned,
 }
 
 /// Estado de entrega de uma mensagem enviada por nós.
@@ -139,6 +188,38 @@ pub struct Message {
   /// Reações (uma por pessoa), da mais antiga para a mais nova.
   #[serde(skip_serializing_if = "Vec::is_empty")]
   pub reactions: Vec<Reaction>,
+}
+
+impl Message {
+  /// Aviso da conversa: já nasce lido. `from_me` é decidido ao gravar (o autor pode ser nós).
+  pub fn notice(
+    id: String,
+    chat_jid: String,
+    author: Option<String>,
+    ts: i64,
+    notice: &ChatNotice,
+    people: Vec<String>,
+  ) -> Self {
+    Self {
+      id,
+      chat_jid,
+      sender_jid: author,
+      sender_name: None,
+      from_me: false,
+      ts,
+      kind: MessageKind::Notice,
+      body: serde_json::to_string(notice).ok(),
+      quoted_id: None,
+      status: None,
+      is_read: true,
+      media: None,
+      edited: false,
+      starred: false,
+      pinned: false,
+      mentions: people.into_iter().map(Mention::new).collect(),
+      reactions: vec![],
+    }
+  }
 }
 
 /// Reação de uma pessoa a uma mensagem.

@@ -33,6 +33,8 @@ interface Props {
   onCancelEdit: () => void
   /** Ir para as mensagens mais recentes; só quando a conversa está rolada para cima. */
   onJumpToEnd?: () => void
+  /** Ao abrir a conversa, já deixa o cursor na caixa. */
+  autoFocus: boolean
 }
 
 interface Pending {
@@ -91,6 +93,7 @@ export function Composer({
   editing,
   onCancelEdit,
   onJumpToEnd,
+  autoFocus,
 }: Props) {
   const [text, setTextState] = useState(() => getDraft(jid))
   const [files, setFiles] = useState<Pending[]>([])
@@ -123,10 +126,11 @@ export function Composer({
   }, [files])
 
   // Ao abrir a conversa (o componente é montado por conversa), já deixa pronto para
-  // escrever. Em tela de toque não: abriria o teclado só para ler.
+  // escrever. Em tela de toque não: abriria o teclado só para ler. Nem quando foi aberta por
+  // um atalho de uma tecla: a próxima tecla pode ser para ir a outra conversa.
   useEffect(() => {
-    if (!disabled && !isTouch()) input.current?.focus()
-  }, [disabled])
+    if (!disabled && autoFocus && !isTouch()) input.current?.focus()
+  }, [disabled, autoFocus])
 
   // Ao escolher "Editar", a caixa recebe o texto da mensagem (o que estava escrito é
   // guardado e volta ao cancelar).

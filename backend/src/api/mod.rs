@@ -61,6 +61,7 @@ pub fn router(
       post(handlers::send_media).layer(DefaultBodyLimit::max(handlers::MAX_UPLOAD_BYTES)),
     )
     .route("/api/chats/{jid}/avatar", get(handlers::avatar))
+    .route("/api/chats/{jid}/picture", get(handlers::picture))
     .route("/api/chats/{jid}/messages/{id}/media", get(handlers::media))
     .route("/api/chats/{jid}/messages/{id}/sound", get(handlers::sound))
     .route(

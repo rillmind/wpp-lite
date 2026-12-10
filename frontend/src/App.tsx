@@ -8,6 +8,8 @@ import { useReading } from './api/useReading'
 import { useBackButton } from './api/mobile'
 import { Settings } from './components/Settings'
 import { ChatList } from './components/ChatList'
+import { hintTargets, type HintTarget } from './api/hints'
+import { ChatHints } from './components/ChatHints'
 import { ChatMenu, type MenuAction } from './components/ChatMenu'
 import type { FileMeta } from './components/Composer'
 import { Confirm, type ConfirmRequest } from './components/Dialog'
@@ -27,6 +29,7 @@ import {
   formatPerson,
   isReadOnly,
   messageText,
+  parseNotice,
   SECTION_TITLE,
   securityCode,
   shuffledPalette,
@@ -34,10 +37,13 @@ import {
   type Section,
 } from './components/format'
 import { Icon } from './components/Icon'
+import { PhotoViewer } from './components/PhotoViewer'
 import { Rail } from './components/Rail'
 import { SearchResults, type SearchResult } from './components/SearchResults'
 import type { Recorded } from './api/voice'
 import { notifyState, showNotification, toggleNotify, type NotifyState } from './api/notify'
+import { refreshImage } from './api/images'
+import { OpenPhoto, type Photo } from './api/photo'
 import { copyImage, isCancel, saveMedia, shareMedia } from './api/mediaActions'
 
 // Marcada: abrir a conversa não envia recibo de leitura. Desmarcada (padrão): envia.
@@ -56,6 +62,11 @@ function withOlder(c: ConvState, older: Message[]): ConvState {
   const known = new Set(c.messages.map((m) => m.id))
   const fresh = older.filter((m) => !known.has(m.id))
   return { ...c, messages: [...fresh, ...c.messages].sort((a, b) => a.ts - b.ts) }
+}
+/** A partir de onde pedir as anteriores: a mensagem mais antiga da tela. Os avisos não contam,
+ *  porque podem ser mais velhos que mensagens que ainda não vieram do celular. */
+function oldestTs(messages: Message[]): number | undefined {
+  return messages.find((m) => m.kind !== 'notice')?.ts
 }
 const STATUS_JID = 'status@broadcast'
 /** Aberta pela busca: até quantas páginas (de 200) volta para achar a mensagem. */
@@ -171,6 +182,21 @@ function Client({ onUnauthorized }: { onUnauthorized: () => void }) {
   const [listContacts, setListContacts] = useState(() => loadFlag(LIST_CONTACTS_KEY, true))
   const [newChatOpen, setNewChatOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  // Foto de perfil ampliada.
+  const [photo, setPhoto] = useState<Photo | null>(null)
+  const closePhoto = useCallback(() => setPhoto(null), [])
+  // Etiquetas das conversas (tecla `f`).
+  const [hints, setHints] = useState<HintTarget[] | null>(null)
+  const closeHints = useCallback(() => setHints(null), [])
+  // Aberta por atalho de uma tecla, a conversa não põe o cursor na caixa de mensagem.
+  const [focusInput, setFocusInput] = useState(true)
+  const byKey = useRef(false)
+  const openByKey = useCallback((open: () => void) => {
+    byKey.current = true
+    open()
+    byKey.current = false
+  }, [])
+  const pickHint = useCallback((el: HTMLElement) => openByKey(() => el.click()), [openByKey])
   const appearance = useTheme()
   // Sobe quando o stream reabre: o servidor pode ter reiniciado e esquecido o que acompanhar.
   const [watchRound, setWatchRound] = useState(0)
@@ -329,7 +355,7 @@ function Client({ onUnauthorized }: { onUnauthorized: () => void }) {
     async (chatJid: string, count: number) => {
       if (selectedRef.current !== chatJid) return
       try {
-        const before = convRef.current?.jid === chatJid ? convRef.current.messages[0]?.ts : undefined
+        const before = convRef.current?.jid === chatJid ? oldestTs(convRef.current.messages) : undefined
         const page = await api.messages(chatJid, { before, limit: 50 })
         setConv((c) =>
           c?.jid === chatJid
@@ -374,14 +400,24 @@ function Client({ onUnauthorized }: { onUnauthorized: () => void }) {
         }
         case 'message.new': {
           const m = ev.data
-          // Mandou: parou de digitar.
-          if (!m.from_me) setTyping(m.chat_jid, undefined)
-          maybeNotify(m)
+          const isNotice = m.kind === 'notice'
+          if (isNotice) {
+            // Aviso da conversa: só aparece nela, sem notificar nem marcar como lida.
+            const type = parseNotice(m)?.type
+            if (type === 'picture' || type === 'picture_removed') {
+              refreshImage(api.avatarPath(m.chat_jid))
+              refreshImage(api.picturePath(m.chat_jid))
+            }
+          } else {
+            // Mandou: parou de digitar.
+            if (!m.from_me) setTyping(m.chat_jid, undefined)
+            maybeNotify(m)
+          }
           setConv((c) => {
             if (!c || c.jid !== m.chat_jid || c.messages.some((x) => x.id === m.id)) return c
             return { ...c, messages: [...c.messages, m] }
           })
-          if (autoRead && !m.from_me && m.chat_jid === selectedRef.current && document.visibilityState === 'visible') {
+          if (autoRead && !isNotice && !m.from_me && m.chat_jid === selectedRef.current && document.visibilityState === 'visible') {
             void markRead(m.chat_jid)
           }
           break
@@ -463,7 +499,8 @@ function Client({ onUnauthorized }: { onUnauthorized: () => void }) {
   // Voltar do celular: fecha o que estiver por cima, um passo por vez, até a tela inicial
   // (lista de conversas); dali não faz nada, para não sair do app.
   useBackButton(() => {
-    if (confirm) setConfirm(null)
+    if (photo) setPhoto(null)
+    else if (confirm) setConfirm(null)
     else if (forwarding) setForwarding(null)
     else if (menu) setMenu(null)
     else if (settingsOpen) setSettingsOpen(false)
@@ -501,7 +538,10 @@ function Client({ onUnauthorized }: { onUnauthorized: () => void }) {
       const at = visible.findIndex((c) => c.jid === selectedRef.current)
       const next = at < 0 ? (step > 0 ? 0 : visible.length - 1) : at + step
       const chat = visible[Math.max(0, Math.min(visible.length - 1, next))]
-      if (chat.jid !== selectedRef.current) select(chat.jid)
+      if (chat.jid === selectedRef.current) return
+      select(chat.jid)
+      // A lista acompanha a conversa aberta.
+      setTimeout(() => document.querySelector('.chat-item[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }))
     }
   })
   useEffect(() => {
@@ -543,13 +583,17 @@ function Client({ onUnauthorized }: { onUnauthorized: () => void }) {
         el.scrollBy({ top: by, behavior: move.startsWith('half') ? 'smooth' : 'auto' })
       }
     },
-    step: (step) => selectStep.current(step),
+    step: (step) => openByKey(() => selectStep.current(step)),
+    hints: () => {
+      const targets = hintTargets()
+      if (targets.length > 0) setHints(targets)
+    },
     back: () => {
       if (selected) closeChat()
     },
     reply: () => {
       if (!conv || !selected || isReadOnly(selected)) return
-      const last = conv.messages.findLast((m) => m.kind !== 'revoked')
+      const last = conv.messages.findLast((m) => m.kind !== 'revoked' && m.kind !== 'notice')
       if (!last) return
       setEditing(null)
       setReplyTo(last)
@@ -635,6 +679,7 @@ function Client({ onUnauthorized }: { onUnauthorized: () => void }) {
     }
     selectedRef.current = jid
     setSelected(jid)
+    setFocusInput(!byKey.current)
     void openChat(jid, focusId)
     const chat = chats.find((c) => c.jid === jid)
     if (autoRead && chat && chat.unread_count > 0 && conn === 'connected') void markRead(jid)
@@ -662,7 +707,7 @@ function Client({ onUnauthorized }: { onUnauthorized: () => void }) {
     if (!conv || conv.pending) return
     const jid = conv.jid
     try {
-      const out = await api.loadOlder(jid, conv.messages[0]?.ts)
+      const out = await api.loadOlder(jid, oldestTs(conv.messages))
       setConv((c) =>
         c?.jid === jid
           ? {
@@ -939,6 +984,7 @@ function Client({ onUnauthorized }: { onUnauthorized: () => void }) {
   const connText = stream !== 'open' ? 'Servidor desconectado…' : CONN_LABEL[conn]
 
   return (
+    <OpenPhoto value={setPhoto}>
     <div className={selected ? 'app app--chat-open' : 'app'}>
       <Rail
         section={section}
@@ -1066,6 +1112,7 @@ function Client({ onUnauthorized }: { onUnauthorized: () => void }) {
             onReact={(m, emoji) => void react(m, emoji)}
             onOpenPerson={(jid) => void openPerson({ jid })}
             onOpenPhone={(phone) => void openPerson({ phone })}
+            autoFocus={focusInput}
           />
         ) : conn === 'waiting_qr' ? (
           <MainPairing />
@@ -1089,7 +1136,10 @@ function Client({ onUnauthorized }: { onUnauthorized: () => void }) {
           onClose={() => setSettingsOpen(false)}
         />
       )}
+      {hints && <ChatHints targets={hints} onPick={pickHint} onClose={closeHints} />}
+      {photo && <PhotoViewer photo={photo} onClose={closePhoto} />}
     </div>
+    </OpenPhoto>
   )
 }
 

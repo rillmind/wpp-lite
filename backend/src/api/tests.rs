@@ -13,7 +13,7 @@ use tower::ServiceExt;
 use super::*;
 use crate::model::{ChatAction, ConnState, MediaRef, Message, MessageAction, MessageKind, Quote};
 use crate::store::Db;
-use crate::wa::{OutgoingMedia, Sent, UnreadRef};
+use crate::wa::{OutgoingMedia, Sent, UnreadRef, WaEvent};
 
 const TOKEN: &str = "segredo";
 const ORIGIN: &str = "http://127.0.0.1:5173";
@@ -158,8 +158,9 @@ impl WhatsApp for FakeWa {
     Ok(format!("bytes de {}", media.direct_path).into_bytes())
   }
 
-  async fn profile_picture(&self, jid: &str) -> Result<Option<Vec<u8>>> {
+  async fn profile_picture(&self, jid: &str, full: bool) -> Result<Option<Vec<u8>>> {
     match jid {
+      A if full => Ok(Some(b"foto grande".to_vec())),
       A => Ok(Some(b"foto".to_vec())),
       "erro@s.whatsapp.net" => Err(anyhow::anyhow!("privado")),
       _ => Ok(None),
@@ -708,6 +709,9 @@ async fn avatar_returns_picture_or_no_content() {
   assert_eq!(ct.as_deref(), Some("image/jpeg"));
   assert_eq!(cc.as_deref(), Some("no-store"));
   assert_eq!(body, b"foto");
+  let (status, _, _, body) = get_raw(&h, &format!("/api/chats/{A}/picture")).await;
+  assert_eq!(status, StatusCode::OK);
+  assert_eq!(body, b"foto grande");
   for jid in ["sem@s.whatsapp.net", "erro@s.whatsapp.net"] {
     let (status, ..) = get_raw(&h, &format!("/api/chats/{jid}/avatar")).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{jid}");
@@ -1573,4 +1577,78 @@ async fn sticker_with_sound_serves_the_sound_and_deletes_it_with_the_message() {
     .await
     .unwrap();
   assert!(left.is_none(), "o som sai junto com a mensagem");
+}
+
+#[tokio::test]
+async fn notice_shows_in_chat_without_counting_as_message() {
+  use crate::model::ChatNotice;
+  const G: &str = "123-456@g.us";
+  let h = harness();
+  let notice = |id: &str, ts, what: &ChatNotice, name: Option<&str>| WaEvent::Notice {
+    msg: Message::notice(
+      id.into(),
+      G.into(),
+      Some(A.into()),
+      ts,
+      what,
+      vec!["222@s.whatsapp.net".into()],
+    ),
+    group_name: name.map(Into::into),
+  };
+  // Conversa que não existe aqui: ignorado.
+  let out = crate::ingest::apply(&h.store, notice("n0", 5, &ChatNotice::Picture, None))
+    .await
+    .unwrap();
+  assert!(out.is_empty());
+
+  seed(
+    &h,
+    vec![Message {
+      chat_jid: G.into(),
+      ..incoming("1", 10, true)
+    }],
+  )
+  .await;
+  let subject = ChatNotice::Subject {
+    name: "Nome novo".into(),
+  };
+  let out = crate::ingest::apply(&h.store, notice("n1", 20, &subject, Some("Nome novo")))
+    .await
+    .unwrap();
+  assert!(
+    matches!(out.as_slice(), [ApiEvent::ChatUpdated(c), ApiEvent::MessageNew(m)]
+    if c.name.as_deref() == Some("Nome novo") && m.kind == MessageKind::Notice)
+  );
+  // Entregue de novo na reconexão: não repete, nem volta o nome antigo.
+  let again = crate::ingest::apply(&h.store, notice("n1", 20, &subject, Some("Nome novo")))
+    .await
+    .unwrap();
+  assert!(again.is_empty());
+
+  let (_, page) = call(&h, "GET", &format!("/api/chats/{G}/messages"), None).await;
+  let last = &page["messages"][1];
+  assert_eq!(last["kind"], "notice");
+  assert_eq!(last["sender_name"], "+111");
+  assert_eq!(last["mentions"][0]["name"], "+222");
+  let body: Value = serde_json::from_str(last["body"].as_str().unwrap()).unwrap();
+  assert_eq!(body, json!({ "type": "subject", "name": "Nome novo" }));
+
+  // A lista continua com a última mensagem de verdade, sem não lidas.
+  let (chat, oldest, found) = h
+    .store
+    .run(|db| {
+      Ok((
+        db.get_chat(G)?.unwrap(),
+        db.oldest_message(G)?.unwrap(),
+        db.search_messages("subject", 10)?,
+      ))
+    })
+    .await
+    .unwrap();
+  assert_eq!(chat.last_msg_ts, Some(10));
+  assert_eq!(chat.last_msg_preview.as_deref(), Some("oi 1"));
+  assert_eq!(chat.last_sender.as_deref(), Some("+111"));
+  assert_eq!(chat.unread_count, 0);
+  assert_eq!(oldest.id, "1");
+  assert!(found.is_empty());
 }

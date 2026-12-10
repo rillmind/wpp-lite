@@ -12,6 +12,8 @@ export interface KeyActions {
   scroll: (move: ScrollMove) => void
   /** Conversa de baixo (1) ou de cima (-1) na lista. */
   step: (step: number) => void
+  /** Mostra uma etiqueta em cada conversa da lista, para abrir pela tecla. */
+  hints: () => void
   back: () => void
   reply: () => void
   help: () => void
@@ -28,6 +30,7 @@ const BINDINGS: Record<string, (a: KeyActions) => void> = {
   G: (a) => a.scroll('bottom'),
   J: (a) => a.step(1),
   K: (a) => a.step(-1),
+  f: (a) => a.hints(),
   h: (a) => a.back(),
   r: (a) => a.reply(),
   '?': (a) => a.help(),
@@ -41,6 +44,7 @@ export const SHORTCUTS: { keys: string[]; what: string }[] = [
   { keys: ['d', 'u'], what: 'Rolar meia tela' },
   { keys: ['gg', 'G'], what: 'Ir ao começo / ao fim da conversa' },
   { keys: ['J', 'K'], what: 'Próxima / anterior conversa' },
+  { keys: ['f'], what: 'Mostrar uma letra em cada conversa; digitá-la abre a conversa' },
   { keys: ['h'], what: 'Fechar a conversa' },
   { keys: ['r'], what: 'Responder à última mensagem' },
   { keys: ['/', 'Ctrl+K'], what: 'Buscar conversa ou mensagem' },

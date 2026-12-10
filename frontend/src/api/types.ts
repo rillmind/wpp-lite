@@ -9,6 +9,7 @@ export type MessageKind =
   | 'revoked'
   | 'other'
   | 'unknown'
+  | 'notice'
 export type MsgStatus = 'sent' | 'delivered' | 'read'
 export type ConnState = 'connecting' | 'waiting_qr' | 'connected' | 'disconnected' | 'logged_out'
 
@@ -60,6 +61,29 @@ export interface Message {
   /** Reações, uma por pessoa, da mais antiga para a mais nova. */
   reactions?: Reaction[]
 }
+
+/** Aviso da conversa (`kind: 'notice'`): vem em JSON no `body`. Quem fez é o remetente da
+ *  mensagem, e as pessoas afetadas são as `mentions`. */
+export type ChatNotice =
+  | {
+      type:
+        | 'picture'
+        | 'picture_removed'
+        | 'description'
+        | 'description_removed'
+        | 'created'
+        | 'added'
+        | 'joined'
+        | 'removed'
+        | 'left'
+        | 'promoted'
+        | 'demoted'
+        | 'invite_reset'
+        | 'message_pinned'
+    }
+  | { type: 'subject'; name: string }
+  | { type: 'locked' | 'admins_only' | 'approval' | 'members_add'; on: boolean }
+  | { type: 'ephemeral'; seconds: number }
 
 export interface Reaction {
   emoji: string

@@ -81,6 +81,13 @@ pub enum WaEvent {
     msg: Message,
     media: Option<Box<MediaRef>>,
   },
+  /// Aviso da conversa (foto, nome, quem entrou ou saiu…). Só entra em conversa que existe,
+  /// e não conta como mensagem: nem não lida, nem notificação, nem prévia na lista.
+  Notice {
+    msg: Message,
+    /// Nome novo do grupo, quando foi o que mudou.
+    group_name: Option<String>,
+  },
   /// Chat vindo da sincronização inicial, com as mensagens recentes dele.
   HistoryChat {
     meta: ChatMeta,
@@ -205,8 +212,9 @@ pub trait WhatsApp: Send + Sync {
   /// Baixa e descriptografa uma imagem ou figurinha do CDN (só em memória).
   async fn download_media(&self, media: &MediaRef) -> Result<Vec<u8>>;
 
-  /// Foto de perfil (miniatura) de uma pessoa ou grupo; `None` se não houver.
-  async fn profile_picture(&self, jid: &str) -> Result<Option<Vec<u8>>>;
+  /// Foto de perfil de uma pessoa ou grupo: a miniatura ou (`full`) a grande. `None` se não
+  /// houver.
+  async fn profile_picture(&self, jid: &str, full: bool) -> Result<Option<Vec<u8>>>;
 
   /// Pede ao WhatsApp a agenda inteira de novo; cada contato salvo chega como
   /// [`WaEvent::Contact`] com `contact_name`.

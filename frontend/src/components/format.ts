@@ -1,4 +1,4 @@
-import type { Chat, Live, Mention, Message } from '../api/types'
+import type { Chat, ChatNotice, Live, Mention, Message } from '../api/types'
 
 const PLACEHOLDER: Record<string, string> = {
   image: '[imagem]',
@@ -14,7 +14,94 @@ const PLACEHOLDER: Record<string, string> = {
   unknown: 'Mensagem de um tipo que o app ainda não reconhece — veja no celular',
 }
 
+export function parseNotice(m: Message): ChatNotice | null {
+  if (m.kind !== 'notice' || !m.body) return null
+  try {
+    return JSON.parse(m.body) as ChatNotice
+  } catch {
+    return null
+  }
+}
+
+const andList = new Intl.ListFormat('pt-BR', { type: 'conjunction' })
+/** Pessoas citadas pelo nome num aviso; as outras viram "mais N". */
+const NOTICE_NAMES = 4
+
+/** "Ana", "Ana e você", "Ana, Bia, Caio, Davi e mais 3". */
+function noticePeople(mentions: Mention[]): string {
+  const names = mentions.map((p) => (p.me ? 'você' : p.name ? formatPerson(p.name) : 'alguém'))
+  const rest = names.length - NOTICE_NAMES
+  return andList.format(rest > 0 ? [...names.slice(0, NOTICE_NAMES), `mais ${rest}`] : names)
+}
+
+/** "24 horas", "7 dias". */
+function ephemeralTime(seconds: number): string {
+  const hours = Math.round(seconds / 3600)
+  return hours <= 24 ? `${hours} ${hours === 1 ? 'hora' : 'horas'}` : `${Math.round(hours / 24)} dias`
+}
+
+/** "Ana mudou a foto do grupo", "Você adicionou Bia"… */
+export function noticeText(m: Message): string {
+  const n = parseNotice(m)
+  const who = m.from_me ? 'Você' : m.sender_name ? formatPerson(m.sender_name) : 'Alguém'
+  const mentions = m.mentions ?? []
+  const people = noticePeople(mentions)
+  const People = people.charAt(0).toUpperCase() + people.slice(1)
+  const many = mentions.length > 1
+  switch (n?.type) {
+    case 'picture':
+      return `${who} mudou a foto do grupo`
+    case 'picture_removed':
+      return `${who} tirou a foto do grupo`
+    case 'subject':
+      return `${who} mudou o nome do grupo para “${n.name}”`
+    case 'description':
+      return `${who} mudou a descrição do grupo`
+    case 'description_removed':
+      return `${who} apagou a descrição do grupo`
+    case 'created':
+      return `${who} criou o grupo`
+    case 'added':
+      return `${who} adicionou ${people}`
+    case 'joined':
+      return `${People} ${many ? 'entraram' : 'entrou'} no grupo`
+    case 'removed':
+      return `${who} removeu ${people}`
+    case 'left':
+      return `${People} ${many ? 'saíram' : 'saiu'} do grupo`
+    case 'promoted':
+      return `${who} promoveu ${people} a admin`
+    case 'demoted':
+      return `${who} tirou ${people} dos admins`
+    case 'locked':
+      return n.on
+        ? `${who} deixou só os admins editarem os dados do grupo`
+        : `${who} deixou todos editarem os dados do grupo`
+    case 'admins_only':
+      return n.on
+        ? `${who} deixou só os admins mandarem mensagens`
+        : `${who} deixou todos mandarem mensagens`
+    case 'approval':
+      return n.on
+        ? `${who} ligou a aprovação de novos participantes`
+        : `${who} desligou a aprovação de novos participantes`
+    case 'members_add':
+      return n.on ? `${who} deixou todos adicionarem pessoas` : `${who} deixou só os admins adicionarem pessoas`
+    case 'invite_reset':
+      return `${who} redefiniu o link de convite do grupo`
+    case 'ephemeral':
+      return n.seconds > 0
+        ? `${who} ligou as mensagens temporárias: somem depois de ${ephemeralTime(n.seconds)}`
+        : `${who} desligou as mensagens temporárias`
+    case 'message_pinned':
+      return `${who} fixou uma mensagem`
+    default:
+      return 'A conversa mudou — veja no celular'
+  }
+}
+
 export function messageText(m: Message): string {
+  if (m.kind === 'notice') return noticeText(m)
   const body = m.body && withMentionNames(m.body, m.mentions)
   if (m.kind === 'text') return body ?? ''
   const tag = PLACEHOLDER[m.kind] ?? '[mensagem]'

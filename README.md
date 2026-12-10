@@ -32,7 +32,12 @@ Cliente de WhatsApp pessoal que roda na sua máquina ou no seu servidor e abre n
   com DDD, como `(11) 99999-8888`) também são clicáveis: o app confere no WhatsApp se o número
   tem conta e abre a conversa com ele.
   Links (`https://…`, `www.…`) abrem numa aba nova do navegador.
-- Mostra as fotos de perfil, que carregam sozinhas.
+- Mostra as fotos de perfil, que carregam sozinhas. Clicar na foto de uma pessoa ou grupo (na
+  lista, no topo da conversa ou ao lado da mensagem) a mostra grande.
+- Mostra na conversa, em avisos discretos, o que acontece nela: foto, nome e descrição do grupo,
+  quem entrou, saiu, foi adicionado ou removido, admins, permissões, mensagens temporárias e
+  mensagem fixada. Não notificam, não contam como não lidas e não mudam a ordem da lista. Só os
+  que chegam com o servidor pareado: os antigos não vêm no histórico.
 - Ao abrir, mostra uma tela de carregamento com o ícone do app, nas cores do tema, até as conversas
   chegarem.
 - Temas **Catppuccin**, **Gruvbox**, **WhatsApp** e **Vinho**, cada um claro ou escuro, ou seguindo o sistema.
@@ -55,8 +60,9 @@ Cliente de WhatsApp pessoal que roda na sua máquina ou no seu servidor e abre n
   mensagem e, por fim, fecha a conversa e volta à tela inicial.
 - Atalhos de teclado no estilo vim (fora da caixa de mensagem): **i**/**a** escrevem na conversa,
   **j**/**k** e **d**/**u** rolam, **gg**/**G** vão ao começo e ao fim, **J**/**K** trocam de
-  conversa, **h** fecha a conversa, **r** responde à última mensagem, **/** busca e **?** mostra a
-  lista. **Ctrl+K** (⌘K no Mac) também busca, e **Alt+↑**/**Alt+↓** trocam de conversa mesmo
+  conversa, **f** mostra uma letra em cada conversa da lista (digitá-la abre a conversa), **h** fecha
+  a conversa, **r** responde à última mensagem, **/** busca e **?** mostra a lista. A conversa aberta
+  por **J**/**K** ou **f** não põe o cursor na caixa de mensagem, para dar para seguir navegando. **Ctrl+K** (⌘K no Mac) também busca, e **Alt+↑**/**Alt+↓** trocam de conversa mesmo
   digitando. Com o Vimium, desative-o no endereço do app para as teclas chegarem a ele.
 - Notificações no navegador (o sino na barra lateral), com a aba aberta, mesmo em segundo
   plano. O celular continua tocando e vibrando normalmente: a notificação do app vem logo depois

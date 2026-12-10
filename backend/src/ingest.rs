@@ -266,6 +266,39 @@ pub async fn apply(store: &Store, ev: WaEvent) -> Result<Vec<ApiEvent>> {
         })
         .await?
     }
+    WaEvent::Notice {
+      mut msg,
+      group_name,
+    } => {
+      store
+        .run(move |db| {
+          let Some(chat) = db.existing_chat(&msg.chat_jid)? else {
+            return Ok(vec![]);
+          };
+          msg.chat_jid = chat;
+          if let Some(author) = &msg.sender_jid {
+            msg.from_me = db.is_me(author)?;
+            msg.sender_name = db.person_name(author)?;
+          }
+          let new = db.insert_notice(&msg)?;
+          let mut out = vec![];
+          if let Some(name) = group_name.filter(|_| new) {
+            db.upsert_chat(&crate::model::ChatMeta {
+              jid: msg.chat_jid.clone(),
+              name: Some(name),
+              is_group: true,
+              ..Default::default()
+            })?;
+            out = chat_updated(db, &msg.chat_jid)?;
+          }
+          if new {
+            db.name_mentions(std::slice::from_mut(&mut msg))?;
+            out.push(ApiEvent::MessageNew(msg));
+          }
+          Ok(out)
+        })
+        .await?
+    }
     WaEvent::HistoryChat {
       meta,
       last_ts,

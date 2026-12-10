@@ -190,7 +190,12 @@ pub async fn load_older(
     })
     .await?
     .ok_or(ApiError::NotFound)?;
-  let missing = count.saturating_sub(messages.len() as u32);
+  // Avisos não contam: um grupo parado, só com entradas e saídas, ainda pede as mensagens.
+  let stored = messages
+    .iter()
+    .filter(|m| m.kind != MessageKind::Notice)
+    .count();
+  let missing = count.saturating_sub(stored as u32);
   // Sem nenhuma mensagem guardada, o pedido parte de agora (sem id): o celular manda as
   // mais recentes que tiver.
   let anchor = anchor.or_else(|| (!is_read_only(&jid)).then(|| empty_anchor(&jid)));
@@ -593,9 +598,18 @@ async fn serve_media(st: AppState, jid: String, key: String) -> ApiResult<Respon
 
 /// Foto de perfil (miniatura), buscada na hora. 204 quando não há (ou é privada).
 pub async fn avatar(State(st): State<AppState>, Path(jid): Path<String>) -> ApiResult<Response> {
+  profile_picture(st, jid, false).await
+}
+
+/// Foto de perfil em tamanho grande, para ampliar. 204 quando não há (ou é privada).
+pub async fn picture(State(st): State<AppState>, Path(jid): Path<String>) -> ApiResult<Response> {
+  profile_picture(st, jid, true).await
+}
+
+async fn profile_picture(st: AppState, jid: String, full: bool) -> ApiResult<Response> {
   validate_jid(&jid)?;
   ensure_connected(&st)?;
-  match st.wa.profile_picture(&jid).await {
+  match st.wa.profile_picture(&jid, full).await {
     Ok(Some(bytes)) => Ok(media_response(bytes, "image/jpeg")),
     Ok(None) => Ok(StatusCode::NO_CONTENT.into_response()),
     // Comum (privacidade, contato sem conta); não vale um aviso por contato.

@@ -569,6 +569,20 @@ code {
   color: var(--tick-read-out);
 }
 
+/* Aviso da conversa ("Ana mudou a foto do grupo"): discreto, no meio. */
+.chat-notice {
+  align-self: center;
+  max-width: 85%;
+  margin: 0.15rem 0;
+  padding: 0.15rem 0.7rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--pal-surface0) 60%, transparent);
+  color: var(--fg-muted);
+  font-size: 0.75rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
 .unread-sep {
   display: flex;
   align-items: center;
@@ -871,6 +885,37 @@ code {
 .avatar--sapphire { background: var(--pal-sapphire); }
 .avatar--yellow { background: var(--pal-yellow); }
 
+.avatar--zoom {
+  cursor: zoom-in;
+}
+
+/* Etiquetas da tecla `f`, sobre a foto de cada conversa. */
+.hints {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+}
+.hint {
+  position: absolute;
+  min-width: 1.5rem;
+  margin-left: 0.4rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: 5px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  box-shadow: 0 1px 4px rgb(var(--shade) / 0.6);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-align: center;
+  text-transform: uppercase;
+  transform: translateY(-50%);
+}
+.hint__typed {
+  opacity: 0.5;
+}
+
 /* Imagens e figurinhas */
 .media {
   position: relative;
@@ -1014,6 +1059,12 @@ code {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
+}
+/* Foto de perfil: a miniatura aparece já no tamanho da grande, que entra no lugar. */
+.lightbox__photo {
+  width: min(100%, 640px, 80vh / var(--zoom));
+  aspect-ratio: 1;
+  border-radius: 8px;
 }
 .lightbox__wait {
   color: var(--pal-text);

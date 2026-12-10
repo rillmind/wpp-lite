@@ -60,7 +60,7 @@ const db: Promise<IDBDatabase | null> = (() => {
     .catch(() => null)
 })()
 
-const storable = (path: string) => !path.endsWith('/avatar')
+const storable = (path: string) => !path.endsWith('/avatar') && !path.endsWith('/picture')
 
 async function getStored(path: string): Promise<Blob | null> {
   const conn = await db
@@ -137,11 +137,32 @@ export function loadImage(path: string): Promise<string | null> {
   return p
 }
 
+/** Quem está mostrando cada imagem, para baixar de novo quando ela muda. */
+const watchers = new Map<string, Set<() => void>>()
+
+/** A imagem mudou no WhatsApp (foto de perfil): quem a mostra baixa de novo. */
+export function refreshImage(path: string) {
+  urls.delete(path)
+  blobs.delete(path)
+  loaded.delete(path)
+  for (const reload of watchers.get(path) ?? []) reload()
+}
+
 export type ImageState = { status: 'idle' | 'loading' | 'none' | 'error' } | { status: 'ready'; url: string }
 
 /** Baixa `path` quando `enabled` (ex.: o elemento apareceu na tela ou a pessoa clicou). */
 export function useImage(path: string, enabled: boolean): ImageState {
   const [state, setState] = useState<{ path: string; value: ImageState }>({ path, value: { status: 'idle' } })
+  const [round, setRound] = useState(0)
+  useEffect(() => {
+    const reload = () => setRound((n) => n + 1)
+    const mine = watchers.get(path) ?? new Set()
+    watchers.set(path, mine.add(reload))
+    return () => {
+      mine.delete(reload)
+      if (mine.size === 0 && watchers.get(path) === mine) watchers.delete(path)
+    }
+  }, [path])
   useEffect(() => {
     if (!enabled) return
     let alive = true
@@ -152,7 +173,7 @@ export function useImage(path: string, enabled: boolean): ImageState {
     return () => {
       alive = false
     }
-  }, [path, enabled])
+  }, [path, enabled, round])
   if (state.path !== path) return { status: enabled ? 'loading' : 'idle' }
   return state.value.status === 'idle' && enabled ? { status: 'loading' } : state.value
 }
