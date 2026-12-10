@@ -60,6 +60,8 @@ interface Props {
   onOpenPerson: (jid: string) => void
   /** Abre a conversa com um telefone escrito na mensagem (só dígitos, com DDI). */
   onOpenPhone: (digits: string) => void
+  /** Ao abrir, já deixa o cursor na caixa de mensagem. */
+  autoFocus: boolean
 }
 
 /** Dentro disso o duplo clique é do próprio controle (mídia, citação, links). */
@@ -165,6 +167,7 @@ export function Conversation({
   onReact,
   onOpenPerson,
   onOpenPhone,
+  autoFocus,
 }: Props) {
   const [menu, setMenu] = useState<{ m: Message; x: number; y: number } | null>(null)
 
@@ -440,6 +443,7 @@ export function Conversation({
           <Composer
             key={conv.jid}
             jid={conv.jid}
+            autoFocus={autoFocus}
             disabled={!connected}
             onSend={onSend}
             onSendFile={onSendFile}

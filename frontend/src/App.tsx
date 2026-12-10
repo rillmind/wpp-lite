@@ -8,6 +8,8 @@ import { useReading } from './api/useReading'
 import { useBackButton } from './api/mobile'
 import { Settings } from './components/Settings'
 import { ChatList } from './components/ChatList'
+import { hintTargets, type HintTarget } from './api/hints'
+import { ChatHints } from './components/ChatHints'
 import { ChatMenu, type MenuAction } from './components/ChatMenu'
 import type { FileMeta } from './components/Composer'
 import { Confirm, type ConfirmRequest } from './components/Dialog'
@@ -176,6 +178,18 @@ function Client({ onUnauthorized }: { onUnauthorized: () => void }) {
   // Foto de perfil ampliada.
   const [photo, setPhoto] = useState<Photo | null>(null)
   const closePhoto = useCallback(() => setPhoto(null), [])
+  // Etiquetas das conversas (tecla `f`).
+  const [hints, setHints] = useState<HintTarget[] | null>(null)
+  const closeHints = useCallback(() => setHints(null), [])
+  // Aberta por atalho de uma tecla, a conversa não põe o cursor na caixa de mensagem.
+  const [focusInput, setFocusInput] = useState(true)
+  const byKey = useRef(false)
+  const openByKey = useCallback((open: () => void) => {
+    byKey.current = true
+    open()
+    byKey.current = false
+  }, [])
+  const pickHint = useCallback((el: HTMLElement) => openByKey(() => el.click()), [openByKey])
   const appearance = useTheme()
   // Sobe quando o stream reabre: o servidor pode ter reiniciado e esquecido o que acompanhar.
   const [watchRound, setWatchRound] = useState(0)
@@ -507,7 +521,10 @@ function Client({ onUnauthorized }: { onUnauthorized: () => void }) {
       const at = visible.findIndex((c) => c.jid === selectedRef.current)
       const next = at < 0 ? (step > 0 ? 0 : visible.length - 1) : at + step
       const chat = visible[Math.max(0, Math.min(visible.length - 1, next))]
-      if (chat.jid !== selectedRef.current) select(chat.jid)
+      if (chat.jid === selectedRef.current) return
+      select(chat.jid)
+      // A lista acompanha a conversa aberta.
+      setTimeout(() => document.querySelector('.chat-item[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }))
     }
   })
   useEffect(() => {
@@ -549,7 +566,11 @@ function Client({ onUnauthorized }: { onUnauthorized: () => void }) {
         el.scrollBy({ top: by, behavior: move.startsWith('half') ? 'smooth' : 'auto' })
       }
     },
-    step: (step) => selectStep.current(step),
+    step: (step) => openByKey(() => selectStep.current(step)),
+    hints: () => {
+      const targets = hintTargets()
+      if (targets.length > 0) setHints(targets)
+    },
     back: () => {
       if (selected) closeChat()
     },
@@ -641,6 +662,7 @@ function Client({ onUnauthorized }: { onUnauthorized: () => void }) {
     }
     selectedRef.current = jid
     setSelected(jid)
+    setFocusInput(!byKey.current)
     void openChat(jid, focusId)
     const chat = chats.find((c) => c.jid === jid)
     if (autoRead && chat && chat.unread_count > 0 && conn === 'connected') void markRead(jid)
@@ -1073,6 +1095,7 @@ function Client({ onUnauthorized }: { onUnauthorized: () => void }) {
             onReact={(m, emoji) => void react(m, emoji)}
             onOpenPerson={(jid) => void openPerson({ jid })}
             onOpenPhone={(phone) => void openPerson({ phone })}
+            autoFocus={focusInput}
           />
         ) : conn === 'waiting_qr' ? (
           <MainPairing />
@@ -1096,6 +1119,7 @@ function Client({ onUnauthorized }: { onUnauthorized: () => void }) {
           onClose={() => setSettingsOpen(false)}
         />
       )}
+      {hints && <ChatHints targets={hints} onPick={pickHint} onClose={closeHints} />}
       {photo && <PhotoViewer photo={photo} onClose={closePhoto} />}
     </div>
     </OpenPhoto>

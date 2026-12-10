@@ -875,6 +875,33 @@ code {
   cursor: zoom-in;
 }
 
+/* Etiquetas da tecla `f`, sobre a foto de cada conversa. */
+.hints {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+}
+.hint {
+  position: absolute;
+  min-width: 1.5rem;
+  margin-left: 0.4rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: 5px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  box-shadow: 0 1px 4px rgb(var(--shade) / 0.6);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-align: center;
+  text-transform: uppercase;
+  transform: translateY(-50%);
+}
+.hint__typed {
+  opacity: 0.5;
+}
+
 /* Imagens e figurinhas */
 .media {
   position: relative;
