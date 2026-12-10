@@ -22,8 +22,9 @@ use whatsapp_rust::wacore::appstate::hash::HashState;
 use whatsapp_rust::wacore::appstate::patch_decode::WAPatchName;
 use whatsapp_rust::wacore::iq::mex_operations::fetch_all_newsletters_metadata;
 use whatsapp_rust::wacore::proto_helpers::build_quote_context_with_info;
+use whatsapp_rust::wacore::stanza::groups::{GroupNotificationAction, GroupParticipantInfo};
 use whatsapp_rust::wacore::store::traits::AppSyncStore;
-use whatsapp_rust::wacore::types::events::{LazyHistorySync, UnavailableType};
+use whatsapp_rust::wacore::types::events::{GroupUpdate, LazyHistorySync, UnavailableType};
 use whatsapp_rust::wacore::types::presence::ReceiptType;
 use whatsapp_rust::wacore::types::spam_report::{SpamFlow, SpamReportRequest};
 use whatsapp_rust::wacore_binary::jid::JidExt;
@@ -31,8 +32,8 @@ use whatsapp_rust::MexRequest;
 
 use super::{qr, OutgoingMedia, Sent, UnreadRef, WaEvent, WhatsApp};
 use crate::model::{
-  ChatAction, ChatMeta, ConnState, Contact, MediaRef, Mention, Message, MessageAction, MessageKind,
-  MsgStatus, Quote, Reaction, Typing,
+  ChatAction, ChatMeta, ChatNotice, ConnState, Contact, MediaRef, Mention, Message, MessageAction,
+  MessageKind, MsgStatus, Quote, Reaction, Typing,
 };
 
 pub struct WaOptions {
@@ -957,6 +958,14 @@ impl Translator {
       }
       Event::Messages(batch) => {
         for inbound in batch.iter() {
+          if let Some(msg) = message_notice(&inbound.message, &inbound.info) {
+            self
+              .send(WaEvent::Notice {
+                msg,
+                group_name: None,
+              })
+              .await;
+          }
           // Apagar para todos e fixar chegam como mensagens de controle.
           if let Some(ev) = control_event(&inbound.message, &inbound.info) {
             self.send(ev).await;
@@ -1174,6 +1183,30 @@ impl Translator {
         }
       }
       Event::HistorySync(lazy) => self.handle_history(lazy).await,
+      // Foto de grupo (a de uma pessoa não aparece na conversa, como no WhatsApp).
+      Event::PictureUpdate(u) if u.jid.is_group() => {
+        let ts = u.timestamp.timestamp();
+        let notice = if u.removed {
+          ChatNotice::PictureRemoved
+        } else {
+          ChatNotice::Picture
+        };
+        let msg = Message::notice(
+          format!("n-foto-{ts}"),
+          u.jid.to_non_ad_string(),
+          u.author.as_ref().map(Jid::to_non_ad_string),
+          ts,
+          &notice,
+          vec![],
+        );
+        self
+          .send(WaEvent::Notice {
+            msg,
+            group_name: None,
+          })
+          .await;
+      }
+      Event::GroupUpdate(u) => self.handle_group_update(u, client).await,
       Event::ChatPresence(u) => {
         use whatsapp_rust::wacore::types::presence::{ChatPresence, ChatPresenceMedia};
         if u.source.is_from_me {
@@ -1286,6 +1319,87 @@ impl Translator {
     }
   }
 
+  /// Mudança num grupo (quem entrou ou saiu, nome, permissões…): vira um aviso na conversa.
+  async fn handle_group_update(&self, u: &GroupUpdate, client: &Arc<Client>) {
+    let Some((notice, people)) = group_notice(u) else {
+      return;
+    };
+    // Os jids vêm como `@lid`; com o telefone ao lado dá para mostrar o nome da agenda.
+    if let Some(author) = &u.participant {
+      if let Some(name) = u.notify.as_deref().and_then(clean_name) {
+        self
+          .send(WaEvent::Contact(Contact {
+            jid: author.to_non_ad_string(),
+            push_name: Some(name),
+            ..Default::default()
+          }))
+          .await;
+      }
+      self
+        .learn_lid(client, author, u.participant_pn.as_ref())
+        .await;
+    }
+    for p in people {
+      self
+        .learn_lid(client, &p.jid, p.phone_number.as_ref())
+        .await;
+    }
+    let chat_jid = u.group_jid.to_non_ad_string();
+    let ts = u.timestamp.timestamp();
+    let source = u
+      .notification_id
+      .clone()
+      .unwrap_or_else(|| format!("{ts}-{}", u.action.tag_name()));
+    let group_name = match &notice {
+      ChatNotice::Subject { name } => non_empty(name),
+      _ => None,
+    };
+    let msg = Message::notice(
+      format!("n-{source}-{}", u.action_index),
+      chat_jid.clone(),
+      u.participant.as_ref().map(Jid::to_non_ad_string),
+      ts,
+      &notice,
+      people.iter().map(|p| p.jid.to_non_ad_string()).collect(),
+    );
+    let ev = WaEvent::Notice { msg, group_name };
+    let entering = matches!(
+      notice,
+      ChatNotice::Created | ChatNotice::Added | ChatNotice::Joined
+    );
+    let unseen = entering
+      && self
+        .groups_named
+        .lock()
+        .is_ok_and(|mut seen| seen.insert(chat_jid.clone()));
+    if !unseen {
+      return self.send(ev).await;
+    }
+    // Podem ter acabado de nos colocar no grupo: cria a conversa antes do aviso. Em outra
+    // tarefa, porque a consulta espera uma resposta que chega por este mesmo fluxo.
+    let client = Arc::clone(client);
+    let group = u.group_jid.clone();
+    let tx = self.tx.clone();
+    tokio::spawn(async move {
+      match client.groups().get_metadata(&group).await {
+        // Comunidade (o grupo-pai) não recebe mensagens: não vira conversa.
+        Ok(meta) if !meta.is_parent_group => {
+          let _ = tx
+            .send(WaEvent::ChatMeta(ChatMeta {
+              jid: chat_jid,
+              name: non_empty(&meta.subject),
+              is_group: true,
+              ..Default::default()
+            }))
+            .await;
+        }
+        Ok(_) => {}
+        Err(e) => tracing::debug!(error = %e, "falha ao buscar o grupo do aviso"),
+      }
+      let _ = tx.send(ev).await;
+    });
+  }
+
   /// Busca o nome do grupo uma vez por execução.
   async fn ensure_group_name(&self, client: &Arc<Client>, chat: &Jid) {
     if !chat.is_group() {
@@ -1356,6 +1470,108 @@ async fn chat_title(client: &Client, jid: &Jid) -> Result<Option<String>> {
 
 /// Fixação padrão quando a mensagem não diz a duração (a do WhatsApp).
 const DEFAULT_PIN_SECS: i64 = 7 * 24 * 3600;
+
+/// O aviso de uma mudança no grupo e as pessoas afetadas; `None` para o que não aparece.
+///
+/// Ficam de fora `Modify` (também é a migração de telefone para `@lid`, que não interessa a
+/// ninguém) e o que é só de comunidades e moderação.
+fn group_notice(u: &GroupUpdate) -> Option<(ChatNotice, &[GroupParticipantInfo])> {
+  use GroupNotificationAction as A;
+  // Sem autor, ou sendo a própria pessoa: ela entrou ou saiu sozinha.
+  let by_self = |people: &[GroupParticipantInfo]| {
+    let Some(author) = &u.participant else {
+      return true;
+    };
+    let authors = [Some(author), u.participant_pn.as_ref()];
+    people.iter().all(|p| {
+      [Some(&p.jid), p.phone_number.as_ref(), p.lid.as_ref()]
+        .into_iter()
+        .flatten()
+        .any(|j| {
+          authors
+            .into_iter()
+            .flatten()
+            .any(|a| a.to_non_ad_string() == j.to_non_ad_string())
+        })
+    })
+  };
+  let notice = match &u.action {
+    A::Add {
+      participants,
+      reason,
+    } => {
+      let joined = reason.as_deref() == Some("invite") || by_self(participants);
+      let notice = if joined {
+        ChatNotice::Joined
+      } else {
+        ChatNotice::Added
+      };
+      return (!participants.is_empty()).then_some((notice, participants));
+    }
+    A::Remove { participants, .. } => {
+      let notice = if by_self(participants) {
+        ChatNotice::Left
+      } else {
+        ChatNotice::Removed
+      };
+      return (!participants.is_empty()).then_some((notice, participants));
+    }
+    A::Promote { participants } => {
+      return (!participants.is_empty()).then_some((ChatNotice::Promoted, participants));
+    }
+    A::Demote { participants } => {
+      return (!participants.is_empty()).then_some((ChatNotice::Demoted, participants));
+    }
+    A::Subject { subject, .. } => ChatNotice::Subject {
+      name: subject.clone(),
+    },
+    A::Description { description, .. } => match description {
+      Some(_) => ChatNotice::Description,
+      None => ChatNotice::DescriptionRemoved,
+    },
+    A::Locked { .. } => ChatNotice::Locked { on: true },
+    A::Unlocked => ChatNotice::Locked { on: false },
+    A::Announce => ChatNotice::AdminsOnly { on: true },
+    A::NotAnnounce => ChatNotice::AdminsOnly { on: false },
+    A::Ephemeral { expiration, .. } => ChatNotice::Ephemeral {
+      seconds: *expiration,
+    },
+    A::MembershipApprovalMode { enabled } => ChatNotice::Approval { on: *enabled },
+    A::MemberAddMode { mode } => ChatNotice::MembersAdd {
+      on: mode == "all_member_add",
+    },
+    A::RevokeInvite => ChatNotice::InviteReset,
+    A::Create { .. } => ChatNotice::Created,
+    _ => return None,
+  };
+  Some((notice, &[]))
+}
+
+/// Avisos que chegam como mensagem: alguém fixou uma mensagem ou mudou as temporárias (em
+/// grupos estas vêm como [`GroupUpdate`]).
+fn message_notice(message: &wa::Message, info: &MessageInfo) -> Option<Message> {
+  use wa::message::{pin_in_chat_message::Type as Pin, protocol_message::Type as Protocol};
+  let m = message.get_base_message();
+  let src = &info.source;
+  let notice = if let Some(pin) = m.pin_in_chat_message.as_option() {
+    (pin.r#type == Some(Pin::PIN_FOR_ALL)).then_some(ChatNotice::MessagePinned)?
+  } else {
+    let p = m.protocol_message.as_option()?;
+    (p.r#type == Some(Protocol::EPHEMERAL_SETTING) && !src.is_group).then(|| {
+      ChatNotice::Ephemeral {
+        seconds: p.ephemeral_expiration.unwrap_or(0),
+      }
+    })?
+  };
+  Some(Message::notice(
+    info.id.to_string(),
+    src.chat.to_non_ad_string(),
+    Some(src.sender.to_non_ad_string()),
+    info.timestamp.timestamp(),
+    &notice,
+    vec![],
+  ))
+}
 
 /// Apagar para todos, reagir, editar e fixar/desafixar mensagem.
 fn control_event(message: &wa::Message, info: &MessageInfo) -> Option<WaEvent> {
@@ -2042,6 +2258,62 @@ mod tests {
 
   fn kind(m: &wa::Message) -> Option<MessageKind> {
     classify(m).map(|c| c.kind)
+  }
+
+  fn group_update(author: Option<&str>, action: GroupNotificationAction) -> GroupUpdate {
+    GroupUpdate::builder()
+      .group_jid("1-2@g.us".parse().unwrap())
+      .maybe_participant(author.map(|a| a.parse().unwrap()))
+      .timestamp(Default::default())
+      .is_lid_addressing_mode(true)
+      .action(action)
+      .build()
+  }
+
+  fn person(lid: &str) -> Vec<GroupParticipantInfo> {
+    vec![GroupParticipantInfo {
+      jid: lid.parse().unwrap(),
+      phone_number: None,
+      display_name: None,
+      r#type: None,
+      lid: None,
+      username: None,
+      join_time: None,
+      group_history_sent_state: None,
+    }]
+  }
+
+  #[test]
+  fn group_notice_tells_who_acted_from_who_was_affected() {
+    use GroupNotificationAction as A;
+    let add = |reason: Option<&str>| A::Add {
+      participants: person("7@lid"),
+      reason: reason.map(Into::into),
+    };
+    let remove = || A::Remove {
+      participants: person("7@lid"),
+      reason: None,
+    };
+    let cases = [
+      (Some("1@lid"), add(None), ChatNotice::Added),
+      (Some("1@lid"), add(Some("invite")), ChatNotice::Joined),
+      (Some("7@lid"), add(None), ChatNotice::Joined),
+      (None, add(None), ChatNotice::Joined),
+      (Some("1@lid"), remove(), ChatNotice::Removed),
+      (Some("7@lid"), remove(), ChatNotice::Left),
+    ];
+    for (author, action, want) in cases {
+      let u = group_update(author, action);
+      let (notice, people) = group_notice(&u).unwrap();
+      assert_eq!(notice, want, "{author:?}");
+      assert_eq!(people.len(), 1);
+    }
+  }
+
+  #[test]
+  fn group_notice_skips_what_nobody_needs_to_see() {
+    let u = group_update(None, GroupNotificationAction::Reports);
+    assert!(group_notice(&u).is_none());
   }
 
   #[test]

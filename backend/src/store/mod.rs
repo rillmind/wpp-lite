@@ -236,6 +236,12 @@ impl Db {
     Ok(inserted)
   }
 
+  /// Grava um aviso da conversa (idempotente). Não mexe em prévia, ordem nem não lidas.
+  /// Devolve `true` se era novo.
+  pub fn insert_notice(&self, msg: &Message) -> Result<bool> {
+    insert_row(&self.conn, msg)
+  }
+
   /// Grava um chat da sincronização inicial com suas mensagens recentes.
   ///
   /// O contador vem do WhatsApp (`meta.unread_count`), então as inserções não o incrementam.
@@ -542,7 +548,7 @@ impl Db {
         .conn
         .query_row(
           &format!(
-            "{} WHERE m.chat_jid = ?1
+            "{} WHERE m.chat_jid = ?1 AND m.kind <> 'notice'
                AND NOT EXISTS (SELECT 1 FROM chats del WHERE del.jid = ?1 AND del.deleted_ts IS NOT NULL)
              ORDER BY m.ts ASC, m.rowid ASC LIMIT 1",
             msg_select()
@@ -666,7 +672,21 @@ impl Db {
 
   /// Refaz a prévia a partir da mensagem mais nova que sobrou.
   fn refresh_preview(&self, chat_jid: &str) -> Result<()> {
-    let last = self.last_messages(chat_jid, 1, None)?.pop();
+    let mut last = self
+      .conn
+      .query_row(
+        &format!(
+          "{} WHERE m.chat_jid = ?1 AND m.hidden = 0 AND m.kind <> 'notice' AND {VISIBLE}
+           ORDER BY m.ts DESC, m.rowid DESC LIMIT 1",
+          msg_select()
+        ),
+        params![chat_jid],
+        message_from_row,
+      )
+      .optional()?;
+    if let Some(m) = &mut last {
+      self.name_mentions(std::slice::from_mut(m))?;
+    }
     self.conn.execute(
       "UPDATE chats SET last_msg_preview = ?2 WHERE jid = ?1",
       params![chat_jid, last.as_ref().map(preview)],
@@ -1006,7 +1026,7 @@ impl Db {
   /// sem ligar para maiúsculas nem acentos. Só as que aparecem na conversa.
   pub fn search_messages(&self, query: &str, limit: u32) -> Result<Vec<Message>> {
     let mut stmt = self.conn.prepare(&format!(
-      "{} WHERE m.hidden = 0 AND {VISIBLE} AND m.kind <> 'revoked' AND m.body IS NOT NULL
+      "{} WHERE m.hidden = 0 AND {VISIBLE} AND m.kind NOT IN ('revoked', 'notice') AND m.body IS NOT NULL
          AND instr(fold(m.body), ?1) > 0
        ORDER BY m.ts DESC, m.rowid DESC
        LIMIT ?2",
@@ -1178,10 +1198,10 @@ const CHAT_SELECT: &str = "SELECT c.jid,
      c.is_group, c.unread_count, c.last_msg_ts, c.last_msg_preview,
      COALESCE(c.archived_app, c.archived), c.pinned,
      (SELECT CASE WHEN lm2.from_me THEN lm2.status END FROM messages lm2
-       WHERE lm2.chat_jid = c.jid ORDER BY lm2.ts DESC, lm2.rowid DESC LIMIT 1),
+       WHERE lm2.chat_jid = c.jid AND lm2.kind <> 'notice' ORDER BY lm2.ts DESC, lm2.rowid DESC LIMIT 1),
      CASE WHEN c.is_group THEN
        (SELECT CASE WHEN lm3.from_me THEN '' ELSE lm3.sender_jid END FROM messages lm3
-         WHERE lm3.chat_jid = c.jid ORDER BY lm3.ts DESC, lm3.rowid DESC LIMIT 1)
+         WHERE lm3.chat_jid = c.jid AND lm3.kind <> 'notice' ORDER BY lm3.ts DESC, lm3.rowid DESC LIMIT 1)
      END,
      c.muted_until,
      c.deleted_ts IS NOT NULL AND COALESCE(c.last_msg_ts, 0) <= c.deleted_ts

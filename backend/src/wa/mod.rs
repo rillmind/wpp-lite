@@ -81,6 +81,13 @@ pub enum WaEvent {
     msg: Message,
     media: Option<Box<MediaRef>>,
   },
+  /// Aviso da conversa (foto, nome, quem entrou ou saiu…). Só entra em conversa que existe,
+  /// e não conta como mensagem: nem não lida, nem notificação, nem prévia na lista.
+  Notice {
+    msg: Message,
+    /// Nome novo do grupo, quando foi o que mudou.
+    group_name: Option<String>,
+  },
   /// Chat vindo da sincronização inicial, com as mensagens recentes dele.
   HistoryChat {
     meta: ChatMeta,

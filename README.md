@@ -34,6 +34,10 @@ Cliente de WhatsApp pessoal que roda na sua máquina ou no seu servidor e abre n
   Links (`https://…`, `www.…`) abrem numa aba nova do navegador.
 - Mostra as fotos de perfil, que carregam sozinhas. Clicar na foto de uma pessoa ou grupo (na
   lista, no topo da conversa ou ao lado da mensagem) a mostra grande.
+- Mostra na conversa, em avisos discretos, o que acontece nela: foto, nome e descrição do grupo,
+  quem entrou, saiu, foi adicionado ou removido, admins, permissões, mensagens temporárias e
+  mensagem fixada. Não notificam, não contam como não lidas e não mudam a ordem da lista. Só os
+  que chegam com o servidor pareado: os antigos não vêm no histórico.
 - Ao abrir, mostra uma tela de carregamento com o ícone do app, nas cores do tema, até as conversas
   chegarem.
 - Temas **Catppuccin**, **Gruvbox**, **WhatsApp** e **Vinho**, cada um claro ou escuro, ou seguindo o sistema.

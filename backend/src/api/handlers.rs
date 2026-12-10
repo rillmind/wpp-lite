@@ -190,7 +190,12 @@ pub async fn load_older(
     })
     .await?
     .ok_or(ApiError::NotFound)?;
-  let missing = count.saturating_sub(messages.len() as u32);
+  // Avisos não contam: um grupo parado, só com entradas e saídas, ainda pede as mensagens.
+  let stored = messages
+    .iter()
+    .filter(|m| m.kind != MessageKind::Notice)
+    .count();
+  let missing = count.saturating_sub(stored as u32);
   // Sem nenhuma mensagem guardada, o pedido parte de agora (sem id): o celular manda as
   // mais recentes que tiver.
   let anchor = anchor.or_else(|| (!is_read_only(&jid)).then(|| empty_anchor(&jid)));

@@ -14,6 +14,7 @@ import {
   isReadOnly,
   liveText,
   messageText,
+  noticeText,
   SENDER_COLORS,
   senderName,
 } from './format'
@@ -80,7 +81,7 @@ function jumpTo(id: string, behavior: ScrollBehavior = 'smooth') {
 function startsRun(messages: Message[], i: number, firstUnreadId: string | null): boolean {
   const prev = messages[i - 1]
   const m = messages[i]
-  return !prev || prev.from_me || prev.sender_jid !== m.sender_jid || m.id === firstUnreadId
+  return !prev || prev.kind === 'notice' || prev.from_me || prev.sender_jid !== m.sender_jid || m.id === firstUnreadId
 }
 
 /** Fotos que podem entrar num grupo: sem legenda e sem ser resposta. */
@@ -182,7 +183,7 @@ export function Conversation({
   const missing: string[] = []
   for (let i = conv.messages.length - 1; i >= 0; i--) {
     const s = conv.messages[i].sender_jid
-    if (!conv.messages[i].from_me && s && !(s in assigned) && !missing.includes(s)) missing.push(s)
+    if (conv.messages[i].kind !== 'notice' && !conv.messages[i].from_me && s && !(s in assigned) && !missing.includes(s)) missing.push(s)
   }
   if (colors.jid !== conv.jid || missing.length > 0) {
     const next = { ...assigned }
@@ -311,6 +312,13 @@ export function Conversation({
           // Fotos agrupadas: um balão só; hora, status e menu do balão são os da última.
           const m = msgs[msgs.length - 1]
           const album = msgs.length > 1 ? msgs : null
+          if (m.kind === 'notice') {
+            return (
+              <p key={m.id} id={`msg-${m.id}`} className="chat-notice" title={formatTime(m.ts)}>
+                {noticeText(m)}
+              </p>
+            )
+          }
           return (
           <Fragment key={msgs[0].id}>
             {msgs[0].id === conv.firstUnreadId && (

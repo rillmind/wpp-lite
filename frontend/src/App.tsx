@@ -29,6 +29,7 @@ import {
   formatPerson,
   isReadOnly,
   messageText,
+  parseNotice,
   SECTION_TITLE,
   securityCode,
   shuffledPalette,
@@ -41,6 +42,7 @@ import { Rail } from './components/Rail'
 import { SearchResults, type SearchResult } from './components/SearchResults'
 import type { Recorded } from './api/voice'
 import { notifyState, showNotification, toggleNotify, type NotifyState } from './api/notify'
+import { refreshImage } from './api/images'
 import { OpenPhoto, type Photo } from './api/photo'
 import { copyImage, isCancel, saveMedia, shareMedia } from './api/mediaActions'
 
@@ -60,6 +62,11 @@ function withOlder(c: ConvState, older: Message[]): ConvState {
   const known = new Set(c.messages.map((m) => m.id))
   const fresh = older.filter((m) => !known.has(m.id))
   return { ...c, messages: [...fresh, ...c.messages].sort((a, b) => a.ts - b.ts) }
+}
+/** A partir de onde pedir as anteriores: a mensagem mais antiga da tela. Os avisos não contam,
+ *  porque podem ser mais velhos que mensagens que ainda não vieram do celular. */
+function oldestTs(messages: Message[]): number | undefined {
+  return messages.find((m) => m.kind !== 'notice')?.ts
 }
 const STATUS_JID = 'status@broadcast'
 /** Aberta pela busca: até quantas páginas (de 200) volta para achar a mensagem. */
@@ -348,7 +355,7 @@ function Client({ onUnauthorized }: { onUnauthorized: () => void }) {
     async (chatJid: string, count: number) => {
       if (selectedRef.current !== chatJid) return
       try {
-        const before = convRef.current?.jid === chatJid ? convRef.current.messages[0]?.ts : undefined
+        const before = convRef.current?.jid === chatJid ? oldestTs(convRef.current.messages) : undefined
         const page = await api.messages(chatJid, { before, limit: 50 })
         setConv((c) =>
           c?.jid === chatJid
@@ -393,14 +400,24 @@ function Client({ onUnauthorized }: { onUnauthorized: () => void }) {
         }
         case 'message.new': {
           const m = ev.data
-          // Mandou: parou de digitar.
-          if (!m.from_me) setTyping(m.chat_jid, undefined)
-          maybeNotify(m)
+          const isNotice = m.kind === 'notice'
+          if (isNotice) {
+            // Aviso da conversa: só aparece nela, sem notificar nem marcar como lida.
+            const type = parseNotice(m)?.type
+            if (type === 'picture' || type === 'picture_removed') {
+              refreshImage(api.avatarPath(m.chat_jid))
+              refreshImage(api.picturePath(m.chat_jid))
+            }
+          } else {
+            // Mandou: parou de digitar.
+            if (!m.from_me) setTyping(m.chat_jid, undefined)
+            maybeNotify(m)
+          }
           setConv((c) => {
             if (!c || c.jid !== m.chat_jid || c.messages.some((x) => x.id === m.id)) return c
             return { ...c, messages: [...c.messages, m] }
           })
-          if (autoRead && !m.from_me && m.chat_jid === selectedRef.current && document.visibilityState === 'visible') {
+          if (autoRead && !isNotice && !m.from_me && m.chat_jid === selectedRef.current && document.visibilityState === 'visible') {
             void markRead(m.chat_jid)
           }
           break
@@ -576,7 +593,7 @@ function Client({ onUnauthorized }: { onUnauthorized: () => void }) {
     },
     reply: () => {
       if (!conv || !selected || isReadOnly(selected)) return
-      const last = conv.messages.findLast((m) => m.kind !== 'revoked')
+      const last = conv.messages.findLast((m) => m.kind !== 'revoked' && m.kind !== 'notice')
       if (!last) return
       setEditing(null)
       setReplyTo(last)
@@ -690,7 +707,7 @@ function Client({ onUnauthorized }: { onUnauthorized: () => void }) {
     if (!conv || conv.pending) return
     const jid = conv.jid
     try {
-      const out = await api.loadOlder(jid, conv.messages[0]?.ts)
+      const out = await api.loadOlder(jid, oldestTs(conv.messages))
       setConv((c) =>
         c?.jid === jid
           ? {

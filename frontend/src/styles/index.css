@@ -569,6 +569,20 @@ code {
   color: var(--tick-read-out);
 }
 
+/* Aviso da conversa ("Ana mudou a foto do grupo"): discreto, no meio. */
+.chat-notice {
+  align-self: center;
+  max-width: 85%;
+  margin: 0.15rem 0;
+  padding: 0.15rem 0.7rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--pal-surface0) 60%, transparent);
+  color: var(--fg-muted);
+  font-size: 0.75rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
 .unread-sep {
   display: flex;
   align-items: center;
