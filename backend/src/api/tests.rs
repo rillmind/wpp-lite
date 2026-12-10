@@ -158,8 +158,9 @@ impl WhatsApp for FakeWa {
     Ok(format!("bytes de {}", media.direct_path).into_bytes())
   }
 
-  async fn profile_picture(&self, jid: &str) -> Result<Option<Vec<u8>>> {
+  async fn profile_picture(&self, jid: &str, full: bool) -> Result<Option<Vec<u8>>> {
     match jid {
+      A if full => Ok(Some(b"foto grande".to_vec())),
       A => Ok(Some(b"foto".to_vec())),
       "erro@s.whatsapp.net" => Err(anyhow::anyhow!("privado")),
       _ => Ok(None),
@@ -708,6 +709,9 @@ async fn avatar_returns_picture_or_no_content() {
   assert_eq!(ct.as_deref(), Some("image/jpeg"));
   assert_eq!(cc.as_deref(), Some("no-store"));
   assert_eq!(body, b"foto");
+  let (status, _, _, body) = get_raw(&h, &format!("/api/chats/{A}/picture")).await;
+  assert_eq!(status, StatusCode::OK);
+  assert_eq!(body, b"foto grande");
   for jid in ["sem@s.whatsapp.net", "erro@s.whatsapp.net"] {
     let (status, ..) = get_raw(&h, &format!("/api/chats/{jid}/avatar")).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{jid}");

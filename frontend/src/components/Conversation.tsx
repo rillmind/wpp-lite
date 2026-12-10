@@ -63,7 +63,7 @@ interface Props {
 }
 
 /** Dentro disso o duplo clique é do próprio controle (mídia, citação, links). */
-const INTERACTIVE = 'button, a, audio, video, input, textarea'
+const INTERACTIVE = 'button, [role="button"], a, audio, video, input, textarea'
 
 /** Rola até a mensagem e pisca para achar. */
 function jumpTo(id: string, behavior: ScrollBehavior = 'smooth') {
@@ -250,7 +250,7 @@ export function Conversation({
         <button type="button" className="btn btn--ghost topbar__back" onClick={onBack} aria-label="Voltar">
           <Icon name="back" />
         </button>
-        {chat && <Avatar jid={chat.jid} name={chatName(chat)} size="sm" />}
+        {chat && <Avatar jid={chat.jid} name={chatName(chat)} size="sm" zoom="button" />}
         <div className="topbar__title">
           <h2 className="topbar__name">{chat ? chatName(chat) : 'Conversa'}</h2>
           {liveText(live) ? (
@@ -333,7 +333,7 @@ export function Conversation({
               {isGroup && !m.from_me && (
                 <span className="msg-row__avatar">
                   {m.sender_jid && startsRun(conv.messages, i, conv.firstUnreadId) && (
-                    <Avatar jid={m.sender_jid} name={senderName(m)} size="xs" />
+                    <Avatar jid={m.sender_jid} name={senderName(m)} size="xs" zoom="button" />
                   )}
                 </span>
               )}

@@ -60,7 +60,7 @@ const db: Promise<IDBDatabase | null> = (() => {
     .catch(() => null)
 })()
 
-const storable = (path: string) => !path.endsWith('/avatar')
+const storable = (path: string) => !path.endsWith('/avatar') && !path.endsWith('/picture')
 
 async function getStored(path: string): Promise<Blob | null> {
   const conn = await db

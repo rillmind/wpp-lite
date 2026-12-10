@@ -1,12 +1,16 @@
-import { useRef } from 'react'
+import { useContext, useRef } from 'react'
 import { api } from '../api/client'
 import { useImage } from '../api/images'
+import { OpenPhoto } from '../api/photo'
 import { useInView } from '../api/useInView'
 
 interface Props {
   jid: string
   name: string
   size?: 'md' | 'sm' | 'xs'
+  /** Clicar na foto (se houver) a amplia. `inside`: está dentro de outro botão, então não entra
+   *  na navegação por teclado. */
+  zoom?: 'button' | 'inside'
 }
 
 // Mesmas cores para o mesmo contato, da paleta do tema.
@@ -25,12 +29,36 @@ function colorFor(jid: string): string {
 }
 
 /** Foto de perfil, baixada quando aparece na tela; iniciais enquanto isso (ou se não houver). */
-export function Avatar({ jid, name, size = 'md' }: Props) {
+export function Avatar({ jid, name, size = 'md', zoom }: Props) {
   const ref = useRef<HTMLSpanElement>(null)
   const visible = useInView(ref)
   const img = useImage(api.avatarPath(jid), visible)
+  const openPhoto = useContext(OpenPhoto)
+  const className = `avatar avatar--${size} avatar--${colorFor(jid)}`
+  if (zoom && img.status === 'ready') {
+    const open = (e: React.SyntheticEvent) => {
+      // Na lista, o botão em volta abriria a conversa.
+      e.stopPropagation()
+      openPhoto({ jid, name })
+    }
+    const button = zoom === 'button' && {
+      role: 'button',
+      tabIndex: 0,
+      'aria-label': `Ampliar a foto de ${name}`,
+      onKeyDown: (e: React.KeyboardEvent) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return
+        e.preventDefault()
+        open(e)
+      },
+    }
+    return (
+      <span ref={ref} className={`${className} avatar--zoom`} title="Ver foto" onClick={open} {...button}>
+        <img src={img.url} alt="" />
+      </span>
+    )
+  }
   return (
-    <span ref={ref} className={`avatar avatar--${size} avatar--${colorFor(jid)}`} aria-hidden="true">
+    <span ref={ref} className={className} aria-hidden="true">
       {img.status === 'ready' ? <img src={img.url} alt="" /> : initials(name)}
     </span>
   )

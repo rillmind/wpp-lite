@@ -632,7 +632,7 @@ impl WhatsApp for RustWa {
       .map_err(|e| anyhow!("baixando mídia: {e}"))
   }
 
-  async fn profile_picture(&self, jid: &str) -> Result<Option<Vec<u8>>> {
+  async fn profile_picture(&self, jid: &str, full: bool) -> Result<Option<Vec<u8>>> {
     let jid: Jid = jid.parse().map_err(|e| anyhow!("jid inválido: {e}"))?;
     let _slot = self.avatar_slots.acquire().await?;
     let url = if jid.is_newsletter() {
@@ -650,7 +650,7 @@ impl WhatsApp for RustWa {
       match self
         .client
         .contacts()
-        .get_profile_picture_with_timeout(&jid, true, Some(AVATAR_TIMEOUT))
+        .get_profile_picture_with_timeout(&jid, !full, Some(AVATAR_TIMEOUT))
         .await
         .map_err(|e| anyhow!("buscando foto de perfil: {e}"))?
       {

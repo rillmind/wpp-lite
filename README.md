@@ -32,7 +32,8 @@ Cliente de WhatsApp pessoal que roda na sua máquina ou no seu servidor e abre n
   com DDD, como `(11) 99999-8888`) também são clicáveis: o app confere no WhatsApp se o número
   tem conta e abre a conversa com ele.
   Links (`https://…`, `www.…`) abrem numa aba nova do navegador.
-- Mostra as fotos de perfil, que carregam sozinhas.
+- Mostra as fotos de perfil, que carregam sozinhas. Clicar na foto de uma pessoa ou grupo (na
+  lista, no topo da conversa ou ao lado da mensagem) a mostra grande.
 - Ao abrir, mostra uma tela de carregamento com o ícone do app, nas cores do tema, até as conversas
   chegarem.
 - Temas **Catppuccin**, **Gruvbox**, **WhatsApp** e **Vinho**, cada um claro ou escuro, ou seguindo o sistema.

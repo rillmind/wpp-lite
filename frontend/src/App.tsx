@@ -34,10 +34,12 @@ import {
   type Section,
 } from './components/format'
 import { Icon } from './components/Icon'
+import { PhotoViewer } from './components/PhotoViewer'
 import { Rail } from './components/Rail'
 import { SearchResults, type SearchResult } from './components/SearchResults'
 import type { Recorded } from './api/voice'
 import { notifyState, showNotification, toggleNotify, type NotifyState } from './api/notify'
+import { OpenPhoto, type Photo } from './api/photo'
 import { copyImage, isCancel, saveMedia, shareMedia } from './api/mediaActions'
 
 // Marcada: abrir a conversa não envia recibo de leitura. Desmarcada (padrão): envia.
@@ -171,6 +173,9 @@ function Client({ onUnauthorized }: { onUnauthorized: () => void }) {
   const [listContacts, setListContacts] = useState(() => loadFlag(LIST_CONTACTS_KEY, true))
   const [newChatOpen, setNewChatOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  // Foto de perfil ampliada.
+  const [photo, setPhoto] = useState<Photo | null>(null)
+  const closePhoto = useCallback(() => setPhoto(null), [])
   const appearance = useTheme()
   // Sobe quando o stream reabre: o servidor pode ter reiniciado e esquecido o que acompanhar.
   const [watchRound, setWatchRound] = useState(0)
@@ -463,7 +468,8 @@ function Client({ onUnauthorized }: { onUnauthorized: () => void }) {
   // Voltar do celular: fecha o que estiver por cima, um passo por vez, até a tela inicial
   // (lista de conversas); dali não faz nada, para não sair do app.
   useBackButton(() => {
-    if (confirm) setConfirm(null)
+    if (photo) setPhoto(null)
+    else if (confirm) setConfirm(null)
     else if (forwarding) setForwarding(null)
     else if (menu) setMenu(null)
     else if (settingsOpen) setSettingsOpen(false)
@@ -939,6 +945,7 @@ function Client({ onUnauthorized }: { onUnauthorized: () => void }) {
   const connText = stream !== 'open' ? 'Servidor desconectado…' : CONN_LABEL[conn]
 
   return (
+    <OpenPhoto value={setPhoto}>
     <div className={selected ? 'app app--chat-open' : 'app'}>
       <Rail
         section={section}
@@ -1089,7 +1096,9 @@ function Client({ onUnauthorized }: { onUnauthorized: () => void }) {
           onClose={() => setSettingsOpen(false)}
         />
       )}
+      {photo && <PhotoViewer photo={photo} onClose={closePhoto} />}
     </div>
+    </OpenPhoto>
   )
 }
 

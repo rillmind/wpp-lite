@@ -46,7 +46,7 @@ export function ChatList({
               onMenu(c, e.clientX, e.clientY)
             }}
           >
-            <Avatar jid={c.jid} name={chatName(c)} />
+            <Avatar jid={c.jid} name={chatName(c)} zoom="inside" />
             <span className="chat-item__body">
               <span className="chat-item__top">
                 <span className="chat-item__name">{chatName(c)}</span>

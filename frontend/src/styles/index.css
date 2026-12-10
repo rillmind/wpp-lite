@@ -871,6 +871,10 @@ code {
 .avatar--sapphire { background: var(--pal-sapphire); }
 .avatar--yellow { background: var(--pal-yellow); }
 
+.avatar--zoom {
+  cursor: zoom-in;
+}
+
 /* Imagens e figurinhas */
 .media {
   position: relative;
@@ -1014,6 +1018,12 @@ code {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
+}
+/* Foto de perfil: a miniatura aparece já no tamanho da grande, que entra no lugar. */
+.lightbox__photo {
+  width: min(100%, 640px, 80vh / var(--zoom));
+  aspect-ratio: 1;
+  border-radius: 8px;
 }
 .lightbox__wait {
   color: var(--pal-text);

@@ -159,6 +159,8 @@ export const api = {
       body: JSON.stringify({ to }),
     }),
   avatarPath: (jid: string) => `/api/chats/${enc(jid)}/avatar`,
+  /** Foto de perfil em tamanho grande. */
+  picturePath: (jid: string) => `/api/chats/${enc(jid)}/picture`,
   mediaPath: (jid: string, id: string) => `/api/chats/${enc(jid)}/messages/${enc(id)}/media`,
   /** Som da figurinha com som. */
   soundPath: (jid: string, id: string) => `/api/chats/${enc(jid)}/messages/${enc(id)}/sound`,
