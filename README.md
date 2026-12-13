@@ -38,6 +38,7 @@ Cliente de WhatsApp pessoal que roda na sua máquina ou no seu servidor e abre n
   quem entrou, saiu, foi adicionado ou removido, admins, permissões, mensagens temporárias e
   mensagem fixada. Não notificam, não contam como não lidas e não mudam a ordem da lista. Só os
   que chegam com o servidor pareado: os antigos não vêm no histórico.
+- Separa os dias na conversa com um aviso discreto: "Hoje", "Ontem" ou a data, como "10/12/2026".
 - Ao abrir, mostra uma tela de carregamento com o ícone do app, nas cores do tema, até as conversas
   chegarem.
 - Temas **Catppuccin**, **Gruvbox**, **WhatsApp** e **Vinho**, cada um claro ou escuro, ou seguindo o sistema.

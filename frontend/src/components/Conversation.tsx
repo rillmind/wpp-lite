@@ -15,6 +15,8 @@ import {
   liveText,
   messageText,
   noticeText,
+  dayLabel,
+  sameDay,
   SENDER_COLORS,
   senderName,
 } from './format'
@@ -77,11 +79,18 @@ function jumpTo(id: string, behavior: ScrollBehavior = 'smooth') {
   setTimeout(() => el.classList.remove('bubble--flash'), 1200)
 }
 
-/** Primeira mensagem de uma sequência da mesma pessoa (o separador de não lidas corta). */
+/** Primeira mensagem de uma sequência da mesma pessoa (os separadores de não lidas e de dia cortam). */
 function startsRun(messages: Message[], i: number, firstUnreadId: string | null): boolean {
   const prev = messages[i - 1]
   const m = messages[i]
-  return !prev || prev.kind === 'notice' || prev.from_me || prev.sender_jid !== m.sender_jid || m.id === firstUnreadId
+  return (
+    !prev ||
+    prev.kind === 'notice' ||
+    prev.from_me ||
+    prev.sender_jid !== m.sender_jid ||
+    m.id === firstUnreadId ||
+    !sameDay(prev.ts, m.ts)
+  )
 }
 
 /** Fotos que podem entrar num grupo: sem legenda e sem ser resposta. */
@@ -108,6 +117,7 @@ function groupAlbums(messages: Message[], firstUnreadId: string | null): { msgs:
       prev.from_me === m.from_me &&
       prev.sender_jid === m.sender_jid &&
       m.ts - prev.ts <= ALBUM_GAP_SECS &&
+      sameDay(prev.ts, m.ts) &&
       m.id !== firstUnreadId
     if (joins) last.msgs.push(m)
     else out.push({ msgs: [m], i })
@@ -308,19 +318,30 @@ export function Conversation({
             {conv.error}
           </p>
         )}
-        {groupAlbums(conv.messages, conv.firstUnreadId).map(({ msgs, i }) => {
+        {groupAlbums(conv.messages, conv.firstUnreadId).map(({ msgs, i }, g, groups) => {
           // Fotos agrupadas: um balão só; hora, status e menu do balão são os da última.
           const m = msgs[msgs.length - 1]
           const album = msgs.length > 1 ? msgs : null
+          // Primeira mensagem do dia: o dia vem antes dela.
+          const prev = groups[g - 1]?.msgs.at(-1)
+          const daySep = (!prev || !sameDay(prev.ts, msgs[0].ts)) && (
+            <p className="chat-notice chat-notice--day" role="separator">
+              {dayLabel(msgs[0].ts)}
+            </p>
+          )
           if (m.kind === 'notice') {
             return (
-              <p key={m.id} id={`msg-${m.id}`} className="chat-notice" title={formatTime(m.ts)}>
-                {noticeText(m)}
-              </p>
+              <Fragment key={m.id}>
+                {daySep}
+                <p id={`msg-${m.id}`} className="chat-notice" title={formatTime(m.ts)}>
+                  {noticeText(m)}
+                </p>
+              </Fragment>
             )
           }
           return (
           <Fragment key={msgs[0].id}>
+            {daySep}
             {msgs[0].id === conv.firstUnreadId && (
               <div className="unread-sep" role="separator">
                 <span>mensagens não lidas</span>
