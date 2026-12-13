@@ -582,6 +582,11 @@ code {
   text-align: center;
   overflow-wrap: anywhere;
 }
+/* Separador de dias ("Hoje", "Ontem", "10/12/2026"): o mesmo estilo, com um pouco mais de ar. */
+.chat-notice--day {
+  margin: 0.5rem 0 0.35rem;
+  font-weight: 600;
+}
 
 .unread-sep {
   display: flex;

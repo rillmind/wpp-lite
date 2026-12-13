@@ -295,6 +295,23 @@ export function formatTime(ts: number): string {
   return time.format(new Date(ts * 1000))
 }
 
+const fullDay = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+
+/** Os dois horários caem no mesmo dia (no fuso de quem está olhando). */
+export function sameDay(a: number, b: number): boolean {
+  return new Date(a * 1000).toDateString() === new Date(b * 1000).toDateString()
+}
+
+/** Separador de dias na conversa: "Hoje", "Ontem" ou "10/12/2026". */
+export function dayLabel(ts: number): string {
+  const d = new Date(ts * 1000)
+  const today = new Date()
+  if (d.toDateString() === today.toDateString()) return 'Hoje'
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)
+  if (d.toDateString() === yesterday.toDateString()) return 'Ontem'
+  return fullDay.format(d)
+}
+
 /** Hora se for hoje; data caso contrário. */
 export function formatListTime(ts: number | null): string {
   if (ts == null) return ''
